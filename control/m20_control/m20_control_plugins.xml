@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<library path="m20_hybrid_pd_controller">
+  <class
+    name="m20_control/M20HybridPDController"
+    type="m20_control::M20HybridPDController"
+    base_class_type="controller_interface::ControllerInterface">
+    <description>
+      M20 hybrid position/velocity PD plus feed-forward effort controller.
+    </description>
+  </class>
+</library>

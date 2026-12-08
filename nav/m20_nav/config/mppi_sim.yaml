@@ -1,0 +1,128 @@
+# Nav2 1.1.x (ROS Humble), flat-ground Gazebo local control only.
+controller_server:
+  ros__parameters:
+    use_sim_time: true
+    controller_frequency: 20.0
+    odom_topic: /m20_nav/mppi_odom
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.001
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.0
+    progress_checker_plugin: progress_checker
+    goal_checker_plugins: [goal_checker]
+    controller_plugins: [FollowPath]
+    progress_checker:
+      plugin: nav2_controller::SimpleProgressChecker
+      required_movement_radius: 0.10
+      movement_time_allowance: 10.0
+    goal_checker:
+      plugin: nav2_controller::SimpleGoalChecker
+      xy_goal_tolerance: 0.15
+      yaw_goal_tolerance: 0.15
+      stateful: false
+    FollowPath:
+      plugin: nav2_mppi_controller::MPPIController
+      # DiffDrive drops vy from both prediction and output. A zero vy_std in
+      # Omni would leave the optimizer dividing by that variance.
+      motion_model: DiffDrive
+      model_dt: 0.05
+      time_steps: 30
+      batch_size: 512
+      iteration_count: 1
+      vx_std: 0.13
+      wz_std: 0.20
+      vx_max: 0.70
+      vx_min: -0.18
+      vy_max: 0.0
+      wz_max: 0.45
+      prune_distance: 1.5
+      transform_tolerance: 0.25
+      temperature: 0.3
+      gamma: 0.015
+      visualize: false
+      critics: [ConstraintCritic, ObstaclesCritic, GoalCritic, GoalAngleCritic,
+                PathAlignCritic, PathFollowCritic, PathAngleCritic, PreferForwardCritic,
+                TwirlingCritic, VelocityDeadbandCritic]
+      ConstraintCritic:
+        cost_weight: 4.0
+      # Use one obstacle critic. CostCritic is an official alternative, not an extra layer.
+      ObstaclesCritic:
+        consider_footprint: true
+        critical_weight: 20.0
+        repulsion_weight: 1.5
+        collision_cost: 10000.0
+      GoalCritic:
+        # Keep enough progress near the goal for the Gazebo M20 policy.
+        cost_weight: 10.0
+        threshold_to_consider: 0.80
+      GoalAngleCritic:
+        cost_weight: 3.0
+      PathAlignCritic:
+        cost_weight: 14.0
+        # The adapter provides points at most 0.05 m apart. Keep the activation
+        # distance low enough for both forward and reverse rollouts.
+        offset_from_furthest: 3
+        use_path_orientations: true
+      PathFollowCritic:
+        cost_weight: 14.0
+        threshold_to_consider: 0.80
+        offset_from_furthest: 6
+      PathAngleCritic:
+        cost_weight: 2.0
+        max_angle_to_furthest: 0.7854
+        forward_preference: false
+      PreferForwardCritic:
+        cost_weight: 2.0
+      TwirlingCritic:
+        # Discourage unnecessary spinning without suppressing normal turns.
+        cost_weight: 1.0
+      VelocityDeadbandCritic:
+        # Mild simulation tuning, not a measured actuator deadband. Only bias vx.
+        cost_weight: 2.0
+        deadband_velocities: [0.03, 0.0, 0.0]
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: true
+      global_frame: map
+      robot_base_frame: base_link_dog
+      rolling_window: true
+      width: 4
+      height: 4
+      resolution: 0.05
+      footprint: "[[0.47, 0.31], [0.47, -0.31], [-0.47, -0.31], [-0.47, 0.31]]"
+      footprint_padding: 0.0
+      transform_tolerance: 0.25
+      update_frequency: 10.0
+      publish_frequency: 5.0
+      track_unknown_space: false
+      plugins: [obstacle_layer, inflation_layer]
+      obstacle_layer:
+        plugin: nav2_costmap_2d::ObstacleLayer
+        enabled: true
+        max_obstacle_height: 3.0
+        observation_sources: obstacle_hits lidar_clear
+        obstacle_hits:
+          topic: /m20_nav/mppi_obstacles
+          data_type: PointCloud2
+          clearing: false
+          marking: true
+          min_obstacle_height: -3.0
+          max_obstacle_height: 3.0
+          obstacle_max_range: 2.8
+          expected_update_rate: 0.45
+        # The floor is not a collision point, but the full scan still supplies
+        # rays to clear stale obstacles. Keep the actual front lidar origin.
+        lidar_clear:
+          topic: /sim/front_lidar/points_filtered
+          data_type: PointCloud2
+          clearing: true
+          marking: false
+          min_obstacle_height: -3.0
+          max_obstacle_height: 3.0
+          raytrace_max_range: 3.0
+      inflation_layer:
+        plugin: nav2_costmap_2d::InflationLayer
+        inflation_radius: 0.52
+        cost_scaling_factor: 4.0

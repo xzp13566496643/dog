@@ -1,0 +1,165 @@
+Panels:
+- Class: rviz_common/Displays
+  Name: Displays
+- Class: rviz_common/Views
+  Name: Views
+Visualization Manager:
+  Class: ''
+  Enabled: true
+  Global Options:
+    Background Color: 25; 29; 35
+    Fixed Frame: map
+    Frame Rate: 20
+  Displays:
+  - Class: rviz_default_plugins/Map
+    Name: MPPI 局部代价地图
+    Enabled: false
+    Topic:
+      Value: /local_costmap/costmap
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+    Alpha: 0.5
+    Color Scheme: costmap
+  - Class: rviz_default_plugins/PointCloud2
+    Name: 实时局部障碍点
+    Enabled: true
+    Topic:
+      Value: /m20_nav/local_obstacles
+      Reliability Policy: Best Effort
+      Durability Policy: Volatile
+      Depth: 1
+    Style: Points
+    Size (Pixels): 3
+    Color Transformer: FlatColor
+    Color: 255; 110; 70
+    Decay Time: 0
+  - Class: rviz_default_plugins/Path
+    Name: 局部候选轨迹（选中）
+    Enabled: true
+    Topic:
+      Value: /m20_nav/local_path
+      Reliability Policy: Reliable
+      Durability Policy: Volatile
+      Depth: 1
+    Color: 45; 220; 255
+    Line Style: Lines
+  - Class: rviz_default_plugins/MarkerArray
+    Name: 实时可通行区域（绿色全朝向，橙色受限）
+    Enabled: true
+    Topic:
+      Value: /se2_navmesh/local_display
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      History Policy: Keep Last
+      Depth: 1
+  - Class: rviz_default_plugins/MarkerArray
+    Name: 实时有效性（蓝色为等待或过期）
+    Enabled: false
+    Topic:
+      Value: /se2_navmesh/local_validity_display
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      History Policy: Keep Last
+      Depth: 1
+  - Class: rviz_default_plugins/MarkerArray
+    Name: SE2可通行区域
+    Enabled: true
+    Topic:
+      Value: /se2_global/traversability
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+  - Class: rviz_default_plugins/MarkerArray
+    Name: SE2多边形边界
+    Enabled: false
+    Topic:
+      Value: /se2_global/polygons
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+  - Class: rviz_default_plugins/MarkerArray
+    Name: 全局路径
+    Enabled: true
+    Topic:
+      Value: /se2_global/path_markers
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+  - Class: rviz_default_plugins/MarkerArray
+    Name: 起点和目标
+    Enabled: true
+    Topic:
+      Value: /se2_global/query_markers
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+  - Class: rviz_default_plugins/MarkerArray
+    Name: 重建三角网格
+    Enabled: false
+    Topic:
+      Value: /se2_global/mesh
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+  - Class: rviz_default_plugins/Grid
+    Name: 参考网格
+    Enabled: true
+    Cell Size: 1
+    Plane Cell Count: 40
+  - Class: rviz_default_plugins/Odometry
+    Name: M20实时位姿
+    Enabled: true
+    Topic:
+      Value: /nvblox_lio/odom
+      Depth: 1
+      Reliability Policy: Best Effort
+      Durability Policy: Volatile
+    Keep: 1
+    Shape: Arrow
+    Color: 255; 255; 255
+    Position Tolerance: 0.02
+    Angle Tolerance: 0.02
+  - Class: rviz_default_plugins/Path
+    Name: SE2路径消息
+    Enabled: false
+    Topic:
+      Value: /se2_global/path
+      Depth: 1
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+    Color: 255; 220; 0
+    Line Style: Lines
+    Line Width: 0.04
+  Tools:
+  - Class: rviz_default_plugins/Interact
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/Select
+  - Class: rviz_default_plugins/SetGoal
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /se2_global/goal_pose
+  - Class: rviz_default_plugins/PublishPoint
+    Topic:
+      Value: /clicked_point
+    Single click: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Near Clip Distance: 0.01
+      Distance: 22
+      Pitch: 0.75
+      Yaw: 0.2
+      Target Frame: <Fixed Frame>
+      Focal Point:
+        X: 4
+        Y: 0
+        Z: 0.5
+Window Geometry:
+  Width: 1280
+  Height: 720
+  X: 100
+  Y: 70

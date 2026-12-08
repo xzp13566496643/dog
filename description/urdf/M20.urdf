@@ -1,0 +1,596 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This URDF was automatically created by SolidWorks to URDF Exporter! Originally created by Stephen Brawner (brawner@gmail.com) 
+     Commit Version: 1.6.0-4-g7f85cfe  Build Version: 1.6.7995.38578
+     For more information, please see http://wiki.ros.org/sw_urdf_exporter -->
+<robot name="M20">
+    <link name="base_link">
+        <inertial>
+            <origin xyz="0.00355105878308153 0.0016507579200937 -0.00346462146571654" rpy="0 0 0"/>
+            <mass value="15.882"/>
+            <inertia ixx="0.087919" ixy="0" ixz="0" iyy="0.533522" iyz="0" izz="0.563492"/>
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://m20_description/urdf/meshes/base_link.STL"/>
+            </geometry>
+            <material name="">
+                <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <box size="0.75 0.09 0.14"/>
+            </geometry>
+        </collision>
+        <collision>
+            <origin xyz="0 0.045 0" rpy="0 1.57079632 0"/>
+            <geometry>
+                <cylinder length="0.75" radius="0.07"/>
+            </geometry>
+        </collision>
+        <collision>
+            <origin xyz="0 -0.045 0" rpy="0 1.57079632 0"/>
+            <geometry>
+                <cylinder length="0.75" radius="0.07"/>
+            </geometry>
+        </collision>
+    </link>
+    <link name="fl_hipx">
+        <inertial>
+            <origin xyz="-0.0111893129496933 0.00891693461032669 0.000405665689861192" rpy="0 0 0"/>
+            <mass value="0.259964"/>
+            <inertia ixx="0.000184000296" ixy="0.000026000126" ixz="-0.000011999839" iyy="0.000370000108" iyz="-0.000007000123" izz="0.000285999596"/>
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://m20_description/urdf/meshes/fl_hipx.STL"/>
+            </geometry>
+            <material name="">
+                <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="0 0.055 0" rpy="1.57079632 0 0"/>
+            <geometry>
+                <cylinder length="0.14" radius="0.048"/>
+            </geometry>
+        </collision>
+    </link>
+    <joint name="fl_hipx_joint" type="revolute">
+        <origin xyz="0.3141 0.0685 0" rpy="0 0 0"/>
+        <parent link="base_link"/>
+        <child link="fl_hipx"/>
+        <axis xyz="-1 0 0"/>
+        <limit lower="-0.436" upper="0.611" effort="76.4" velocity="22.4"/>
+    </joint>
+    <link name="fl_hipy">
+        <inertial>
+            <origin xyz="-0.00199374763010413 0.0984389609045802 -0.130663565833427" rpy="0 0 0"/>
+            <mass value="2.618"/>
+            <inertia ixx="0.040808048403" ixy="-0.000023998654" ixz="-0.000039000592" iyy="0.039948036786" iyz="-0.006285988902" izz="0.004041994811"/>
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://m20_description/urdf/meshes/fl_hipy.STL"/>
+            </geometry>
+            <material name="">
+                <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="-0.01 0.11 -0.125" rpy="0 0 0"/>
+            <geometry>
+                <box size="0.07 0.02 0.25"/>
+            </geometry>
+        </collision>
+        <collision>
+            <origin xyz="0 0.11 -0.25" rpy="1.57079632 0 0"/>
+            <geometry>
+                <cylinder length="0.09" radius="0.05"/>
+            </geometry>
+        </collision>
+    </link>
+    <joint name="fl_hipy_joint" type="revolute">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <parent link="fl_hipx"/>
+        <child link="fl_hipy"/>
+        <axis xyz="0 -1 0"/>
+        <limit lower="-2.286" upper="2.583" effort="76.4" velocity="22.4"/>
+    </joint>
+    <link name="fl_knee">
+        <inertial>
+            <origin xyz="0.00341916513259743 0.0026912421076368 -0.181265498605881" rpy="0 0 0"/>
+            <mass value="1.145"/>
+            <inertia ixx="0.011735998508" ixy="-0.000049001500" ixz="0.000203999716" iyy="0.011903006770" iyz="-0.001524999497" izz="0.001163999722"/>
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://m20_description/urdf/meshes/fl_knee.STL"/>
+            </geometry>
+            <material name="">
+                <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="0.015 -0.015 -0.125" rpy="0 0 0"/>
+            <geometry>
+                <box size="0.06 0.025 0.25"/>
+            </geometry>
+        </collision>
+        <collision>
+            <origin xyz="0 0.02 -0.25" rpy="1.57079632 0 0"/>
+            <geometry>
+                <cylinder length="0.1" radius="0.04"/>
+            </geometry>
+        </collision>
+    </link>
+    <joint name="fl_knee_joint" type="revolute">
+        <origin xyz="0 0.0984 -0.25" rpy="0 0 0"/>
+        <parent link="fl_hipy"/>
+        <child link="fl_knee"/>
+        <axis xyz="0 -1 0"/>
+        <limit lower="-2.809" upper="2.792" effort="76.4" velocity="22.4"/>
+    </joint>
+    <link name="fl_wheel">
+        <inertial>
+            <origin xyz="-3.11398454355682E-07 0.000279001520740008 5.70329233673394E-07" rpy="0 0 0"/>
+            <mass value="0.638"/>
+            <inertia ixx="0.001535" ixy="0.0" ixz="0.0" iyy="0.002853" iyz="0.0" izz="0.001535"/>
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://m20_description/urdf/meshes/fl_wheel.STL"/>
+            </geometry>
+            <material name="">
+                <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="0 0 0" rpy="1.57079632 0 0"/>
+            <geometry>
+                <cylinder length="0.054" radius="0.09"/>
+            </geometry>
+        </collision>
+    </link>
+    <joint name="fl_wheel_joint" type="continuous">
+        <origin xyz="0 0.059676 -0.25" rpy="0 0 0"/>
+        <parent link="fl_knee"/>
+        <child link="fl_wheel"/>
+        <axis xyz="0 -1 0"/>
+        <limit effort="21.6" velocity="79.3"/>
+    </joint>
+    <link name="fr_hipx">
+        <inertial>
+            <origin xyz="-0.0110900940309543 -0.0087503473771439 0.000521421017057358" rpy="0 0 0"/>
+            <mass value="0.259964"/>
+            <inertia ixx="0.000184000296" ixy="-0.000026000126" ixz="-0.000011999839" iyy="0.000370000108" iyz="0.000007000123" izz="0.000285999596"/>
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://m20_description/urdf/meshes/fr_hipx.STL"/>
+            </geometry>
+            <material name="">
+                <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="0 -0.055 0" rpy="1.57079632 0 0"/>
+            <geometry>
+                <cylinder length="0.14" radius="0.048"/>
+            </geometry>
+        </collision>
+    </link>
+    <joint name="fr_hipx_joint" type="revolute">
+        <origin xyz="0.3141 -0.0685 0" rpy="0 0 0"/>
+        <parent link="base_link"/>
+        <child link="fr_hipx"/>
+        <axis xyz="-1 0 0"/>
+        <limit lower="-0.611" upper="0.436" effort="76.4" velocity="22.4"/>
+    </joint>
+    <link name="fr_hipy">
+        <inertial>
+            <origin xyz="-0.00229991904853988 -0.0989709441053532 -0.130925037640537" rpy="0 0 0"/>
+            <mass value="2.618"/>
+            <inertia ixx="0.040537999673" ixy="0.000006000334" ixz="-0.000066003684" iyy="0.039720004255" iyz="0.006161009948" izz="0.004047006073"/>
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://m20_description/urdf/meshes/fr_hipy.STL"/>
+            </geometry>
+            <material name="">
+                <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="-0.01 -0.11 -0.125" rpy="0 0 0"/>
+            <geometry>
+                <box size="0.07 0.02 0.25"/>
+            </geometry>
+        </collision>
+        <collision>
+            <origin xyz="0 -0.11 -0.25" rpy="1.57079632 0 0"/>
+            <geometry>
+                <cylinder length="0.09" radius="0.05"/>
+            </geometry>
+        </collision>
+    </link>
+    <joint name="fr_hipy_joint" type="revolute">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <parent link="fr_hipx"/>
+        <child link="fr_hipy"/>
+        <axis xyz="0 -1 0"/>
+        <limit lower="-2.286" upper="2.583" effort="76.4" velocity="22.4"/>
+    </joint>
+    <link name="fr_knee">
+        <inertial>
+            <origin xyz="0.0035494546955584 -0.002478843181213 -0.180089236444296" rpy="0 0 0"/>
+            <mass value="1.145"/>
+            <inertia ixx="0.011855960135" ixy="0.000048999677" ixz="0.000199998556" iyy="0.012029958947" iyz="0.001531992967" izz="0.001166998918"/>
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://m20_description/urdf/meshes/fr_knee.STL"/>
+            </geometry>
+            <material name="">
+                <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="0.015 0.015 -0.125" rpy="0 0 0"/>
+            <geometry>
+                <box size="0.06 0.025 0.25"/>
+            </geometry>
+        </collision>
+        <collision>
+            <origin xyz="0 -0.02 -0.25" rpy="1.57079632 0 0"/>
+            <geometry>
+                <cylinder length="0.1" radius="0.04"/>
+            </geometry>
+        </collision>
+    </link>
+    <joint name="fr_knee_joint" type="revolute">
+        <origin xyz="0 -0.0984 -0.25" rpy="0 0 0"/>
+        <parent link="fr_hipy"/>
+        <child link="fr_knee"/>
+        <axis xyz="0 -1 0"/>
+        <limit lower="-2.809" upper="2.792" effort="76.4" velocity="22.4"/>
+    </joint>
+    <link name="fr_wheel">
+        <inertial>
+            <origin xyz="-6.4732687427016E-07 -0.000279012463466427 -4.62420470803693E-08" rpy="0 0 0"/>
+            <mass value="0.638"/>
+            <inertia ixx="0.001535" ixy="0.0" ixz="0.0" iyy="0.002853" iyz="0.0" izz="0.001535"/>
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://m20_description/urdf/meshes/fr_wheel.STL"/>
+            </geometry>
+            <material name="">
+                <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="0 0 0" rpy="1.57079632 0 0"/>
+            <geometry>
+                <cylinder length="0.054" radius="0.09"/>
+            </geometry>
+        </collision>
+    </link>
+    <joint name="fr_wheel_joint" type="continuous">
+        <origin xyz="0 -0.059676 -0.25" rpy="0 0 0"/>
+        <parent link="fr_knee"/>
+        <child link="fr_wheel"/>
+        <axis xyz="0 -1 0"/>
+        <limit effort="21.6" velocity="79.3"/>
+    </joint>
+    <link name="hl_hipx">
+        <inertial>
+            <origin xyz="0.0110900940233134 0.00875014035040743 0.000524883746291591" rpy="0 0 0"/>
+            <mass value="0.259964"/>
+            <inertia ixx="0.000184000296" ixy="-0.000026000126" ixz="0.000011999839" iyy="0.000370000108" iyz="-0.000007000123" izz="0.000285999596"/>
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://m20_description/urdf/meshes/hl_hipx.STL"/>
+            </geometry>
+            <material name="">
+                <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="0 0.055 0" rpy="1.57079632 0 0"/>
+            <geometry>
+                <cylinder length="0.14" radius="0.048"/>
+            </geometry>
+        </collision>
+    </link>
+    <joint name="hl_hipx_joint" type="revolute">
+        <origin xyz="-0.3141 0.0685 0" rpy="0 0 0"/>
+        <parent link="base_link"/>
+        <child link="hl_hipx"/>
+        <axis xyz="-1 0 0"/>
+        <limit lower="-0.436" upper="0.611" effort="76.4" velocity="22.4"/>
+    </joint>
+    <link name="hl_hipy">
+        <inertial>
+            <origin xyz="0.00204343366218146 0.0990227473833045 -0.13069726691312" rpy="0 0 0"/>
+            <mass value="2.618"/>
+            <inertia ixx="0.040624979561" ixy="0.000031001441" ixz="0.000010999247" iyy="0.039790991517" iyz="-0.006193998739" izz="0.004039998922"/>
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://m20_description/urdf/meshes/hl_hipy.STL"/>
+            </geometry>
+            <material name="">
+                <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="0.01 0.11 -0.125" rpy="0 0 0"/>
+            <geometry>
+                <box size="0.07 0.02 0.25"/>
+            </geometry>
+        </collision>
+        <collision>
+            <origin xyz="0 0.11 -0.25" rpy="1.57079632 0 0"/>
+            <geometry>
+                <cylinder length="0.09" radius="0.05"/>
+            </geometry>
+        </collision>
+    </link>
+    <joint name="hl_hipy_joint" type="revolute">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <parent link="hl_hipx"/>
+        <child link="hl_hipy"/>
+        <axis xyz="0 -1 0"/>
+        <limit lower="-2.583" upper="2.286" effort="76.4" velocity="22.4"/>
+    </joint>
+    <link name="hl_knee">
+        <inertial>
+            <origin xyz="-0.00354945209738589 0.00247884637205834 -0.180089257150601" rpy="0 0 0"/>
+            <mass value="1.145"/>
+            <inertia ixx="0.011855960135" ixy="0.000048999677" ixz="-0.000199998556" iyy="0.012029958947" iyz="-0.001531992967" izz="0.001166998918"/>
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://m20_description/urdf/meshes/hl_knee.STL"/>
+            </geometry>
+            <material name="">
+                <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="-0.015 -0.015 -0.125" rpy="0 0 0"/>
+            <geometry>
+                <box size="0.06 0.025 0.25"/>
+            </geometry>
+        </collision>
+        <collision>
+            <origin xyz="0 0.02 -0.25" rpy="1.57079632 0 0"/>
+            <geometry>
+                <cylinder length="0.1" radius="0.04"/>
+            </geometry>
+        </collision>
+    </link>
+    <joint name="hl_knee_joint" type="revolute">
+        <origin xyz="0 0.0984 -0.25" rpy="0 0 0"/>
+        <parent link="hl_hipy"/>
+        <child link="hl_knee"/>
+        <axis xyz="0 -1 0"/>
+        <limit lower="-2.792" upper="2.809" effort="76.4" velocity="22.4"/>
+    </joint>
+    <link name="hl_wheel">
+        <inertial>
+            <origin xyz="-6.07889369508285E-07 0.000279009097070765 2.10489879304276E-07" rpy="0 0 0"/>
+            <mass value="0.638"/>
+            <inertia ixx="0.001535" ixy="0.0" ixz="0.0" iyy="0.002853" iyz="0.0" izz="0.001535"/>
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://m20_description/urdf/meshes/hl_wheel.STL"/>
+            </geometry>
+            <material name="">
+                <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="0 0 0" rpy="1.57079632 0 0"/>
+            <geometry>
+                <cylinder length="0.054" radius="0.09"/>
+            </geometry>
+        </collision>
+    </link>
+    <joint name="hl_wheel_joint" type="continuous">
+        <origin xyz="0 0.059676 -0.25" rpy="0 0 0"/>
+        <parent link="hl_knee"/>
+        <child link="hl_wheel"/>
+        <axis xyz="0 -1 0"/>
+        <limit effort="21.6" velocity="79.3"/>
+    </joint>
+    <link name="hr_hipx">
+        <inertial>
+            <origin xyz="0.0110901558226165 -0.00875011717083631 0.000524936954718227" rpy="0 0 0"/>
+            <mass value="0.259964"/>
+            <inertia ixx="0.000184000296" ixy="0.000026000126" ixz="0.000011999839" iyy="0.000370000108" iyz="0.000007000123" izz="0.000285999596"/>
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://m20_description/urdf/meshes/hr_hipx.STL"/>
+            </geometry>
+            <material name="">
+                <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="0 -0.055 0" rpy="1.57079632 0 0"/>
+            <geometry>
+                <cylinder length="0.14" radius="0.048"/>
+            </geometry>
+        </collision>
+    </link>
+    <joint name="hr_hipx_joint" type="revolute">
+        <origin xyz="-0.3141 -0.0685 0" rpy="0 0 0"/>
+        <parent link="base_link"/>
+        <child link="hr_hipx"/>
+        <axis xyz="-1 0 0"/>
+        <limit lower="-0.611" upper="0.436" effort="76.4" velocity="22.4"/>
+    </joint>
+    <link name="hr_hipy">
+        <inertial>
+            <origin xyz="0.00199199678434109 -0.0983704174694303 -0.13056065751366" rpy="0 0 0"/>
+            <mass value="2.618"/>
+            <inertia ixx="0.040804009911" ixy="-0.000022995975" ixz="0.000039002978" iyy="0.039938959822" iyz="0.006290973890" izz="0.004045990268"/>
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://m20_description/urdf/meshes/hr_hipy.STL"/>
+            </geometry>
+            <material name="">
+                <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="0.01 -0.11 -0.125" rpy="0 0 0"/>
+            <geometry>
+                <box size="0.07 0.02 0.25"/>
+            </geometry>
+        </collision>
+        <collision>
+            <origin xyz="0 -0.11 -0.25" rpy="1.57079632 0 0"/>
+            <geometry>
+                <cylinder length="0.09" radius="0.05"/>
+            </geometry>
+        </collision>
+    </link>
+    <joint name="hr_hipy_joint" type="revolute">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <parent link="hr_hipx"/>
+        <child link="hr_hipy"/>
+        <axis xyz="0 -1 0"/>
+        <limit lower="-2.583" upper="2.286" effort="76.4" velocity="22.4"/>
+    </joint>
+    <link name="hr_knee">
+        <inertial>
+            <origin xyz="-0.00341053036115846 -0.0027020185369851 -0.181287492263963" rpy="0 0 0"/>
+            <mass value="1.145"/>
+            <inertia ixx="0.011739983519" ixy="-0.000048007433" ixz="-0.000203999607" iyy="0.011908020177" iyz="0.001526002732" izz="0.001165000304"/>
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://m20_description/urdf/meshes/hr_knee.STL"/>
+            </geometry>
+            <material name="">
+                <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="-0.015 0.015 -0.125" rpy="0 0 0"/>
+            <geometry>
+                <box size="0.06 0.025 0.25"/>
+            </geometry>
+        </collision>
+        <collision>
+            <origin xyz="0 -0.02 -0.25" rpy="1.57079632 0 0"/>
+            <geometry>
+                <cylinder length="0.1" radius="0.04"/>
+            </geometry>
+        </collision>
+    </link>
+    <joint name="hr_knee_joint" type="revolute">
+        <origin xyz="0 -0.0984 -0.25" rpy="0 0 0"/>
+        <parent link="hr_hipy"/>
+        <child link="hr_knee"/>
+        <axis xyz="0 -1 0"/>
+        <limit lower="-2.792" upper="2.809" effort="76.4" velocity="22.4"/>
+    </joint>
+    <link name="hr_wheel">
+        <inertial>
+            <origin xyz="6.09746291457824E-07 -0.00027900886004309 2.0131377032051E-07" rpy="0 0 0"/>
+            <mass value="0.638"/>
+            <inertia ixx="0.001535" ixy="0.0" ixz="0.0" iyy="0.002853" iyz="0.0" izz="0.001535"/>
+        </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <mesh filename="package://m20_description/urdf/meshes/hr_wheel.STL"/>
+            </geometry>
+            <material name="">
+                <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1"/>
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="0 0 0" rpy="1.57079632 0 0"/>
+            <geometry>
+                <cylinder length="0.054" radius="0.09"/>
+            </geometry>
+        </collision>
+    </link>
+    <joint name="hr_wheel_joint" type="continuous">
+        <origin xyz="0 -0.059676 -0.25" rpy="0 0 0"/>
+        <parent link="hr_knee"/>
+        <child link="hr_wheel"/>
+        <axis xyz="0 -1 0"/>
+        <limit effort="21.6" velocity="79.3"/>
+    </joint>
+
+    <!-- CA9B sensor frames. Translations are converted from millimeters to meters.
+         The source document specifies no additional rotation for these sensors. -->
+    <link name="front_camera_link"/>
+    <joint name="front_camera_joint" type="fixed">
+        <origin xyz="0.37646 0 0.03738" rpy="0 0 0"/>
+        <parent link="base_link"/>
+        <child link="front_camera_link"/>
+    </joint>
+
+    <link name="rear_camera_link"/>
+    <joint name="rear_camera_joint" type="fixed">
+        <origin xyz="-0.37646 0 0.03738" rpy="0 0 0"/>
+        <parent link="base_link"/>
+        <child link="rear_camera_link"/>
+    </joint>
+
+    <link name="front_lidar_link">
+        <!-- Minimal simulation inertia; the product manual does not provide sensor mass. -->
+        <inertial>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <mass value="0.001"/>
+            <inertia ixx="0.000001" ixy="0" ixz="0" iyy="0.000001" iyz="0" izz="0.000001"/>
+        </inertial>
+    </link>
+    <joint name="front_lidar_joint" type="fixed">
+        <origin xyz="0.32028 0 -0.013" rpy="0 0 0"/>
+        <parent link="base_link"/>
+        <child link="front_lidar_link"/>
+    </joint>
+
+    <link name="rear_lidar_link">
+        <!-- Minimal simulation inertia; the product manual does not provide sensor mass. -->
+        <inertial>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <mass value="0.001"/>
+            <inertia ixx="0.000001" ixy="0" ixz="0" iyy="0.000001" iyz="0" izz="0.000001"/>
+        </inertial>
+    </link>
+    <joint name="rear_lidar_joint" type="fixed">
+        <origin xyz="-0.32028 0 -0.013" rpy="0 0 0"/>
+        <parent link="base_link"/>
+        <child link="rear_lidar_link"/>
+    </joint>
+</robot>

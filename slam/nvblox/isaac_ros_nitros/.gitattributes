@@ -1,0 +1,27 @@
+# Ignore Python files in linguist
+*.py linguist-detectable=false
+
+# Images
+*.gif -text
+*.jpg -text
+*.png -text
+*.psd -text
+
+# Archives
+*.gz -text
+*.tar -text
+*.zip -text
+# Documents
+*.pdf -text
+# Numpy data
+*.npy -text
+# Debian package
+*.deb -text
+# Shared libraries
+*.so.* -text
+*.so -text
+*.a -text
+
+# trtexec
+trtexec_x86_64 -text
+

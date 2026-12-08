@@ -1,0 +1,34 @@
+se2_terrain_check:
+  ros__parameters:
+    output_frame: map
+    mesh_topic: /nvblox_node/mesh
+    odom_topic: /nvblox_lio/odom
+
+    # Complete M20 body envelope used by the source classifier.
+    length: 0.82
+    width: 0.506
+    height: 0.90
+    side_margin: 0.08
+    top_margin: 0.10
+
+    # Stair-capable simulation profile.
+    max_slope_deg: 40.0
+    max_step: 0.20
+    resolution: 0.10
+    vertical_resolution: 0.01
+    tile_cells: 8
+    slab_cells: 80
+    yaw_bins: 40
+    sweep_sample_deg: 1.0
+    surface_normal_filter: true
+    stair_riser_filter: true
+
+    native_update_period_s: 0.005
+    compute_budget_ms: 35.0
+    global_period_s: 1.0
+    max_inbox_blocks: 20000
+    input_timeout_s: 5.0
+    publish_debug_intervals: false
+    publish_rejected_cells: false
+    history_path: map/runs/local_history.json
+    output_json: map/runs/latest_navmesh.json

@@ -1,0 +1,35 @@
+lightning_se2_bridge:
+  ros__parameters:
+    input_pose_topic: /lightning/pose
+    odom_topic: /nvblox_lio/odom
+    lidar_odom_topic: /nvblox_lio/odom_lidar
+    lidar_pose_topic: /nvblox_lidar/pose
+    input_frame: map
+    output_frame: map
+    source_child_frame: base_link
+    output_child_frame: base_link_dog
+    publish_base_alias_tf: true
+    simulated_body_height_m: 0.55
+    motion_status_rate_hz: 10.0
+    max_twist_interval_s: 0.5
+    body_to_lidar_translation: [0.32028, 0.0, -0.013]
+    lidar_pose_rate_hz: 20.0
+
+se2_cloud_bridge:
+  ros__parameters:
+    input_topic: /sim/front_lidar/points_filtered
+    raw_output_topic: /LIDAR/POINTS_NX
+    body_output_topic: /nvblox_lio/body_cloud
+    output_frame: base_link_dog
+    lidar_to_body_translation: [0.32028, 0.0, -0.013]
+
+se2_cmd_vel_bridge:
+  ros__parameters:
+    input_topic: /se2_scan/cmd_vel_stamped
+    output_topic: /rl_deploy/cmd_vel
+    accepted_frames: [base_link_dog, base_link]
+    publish_rate_hz: 10.0
+    command_timeout_s: 0.20
+    max_forward_velocity: 0.70
+    max_side_velocity: 0.50
+    max_yaw_velocity: 0.70

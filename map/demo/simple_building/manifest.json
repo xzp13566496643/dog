@@ -1,0 +1,8 @@
+{
+  "map_id": "simple_building",
+  "source_bundle": "scan64_Et1URL",
+  "lightning": "lightning",
+  "se2": "se2",
+  "nav_frame": "map",
+  "lidar": {"lines": 64, "columns": 120, "rate_hz": 10}
+}

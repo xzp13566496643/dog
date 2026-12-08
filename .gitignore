@@ -1,0 +1,15 @@
+/build/
+/build-*/
+/install/
+/install-*/
+/log/
+/log-*/
+/outputs/
+/.deps/
+/.venv/
+/map/runs/*
+!/map/runs/.gitkeep
+/slam/lightning_lm/thirdparty/Pangolin-0.9.3/
+/slam/lightning_lm/bin/
+__pycache__/
+*.py[cod]

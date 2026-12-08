@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="M20">
+  <xacro:arg name="enable_front_lidar" default="true"/>
+  <xacro:arg name="enable_rear_lidar" default="false"/>
+  <xacro:arg name="lidar_lines" default="16"/>
+  <xacro:arg name="lidar_columns" default="60"/>
+  <xacro:arg name="lidar_rate" default="10"/>
+  <xacro:arg name="fixed_robot" default="true"/>
+
+  <!-- Robot dynamics are aligned with the M20.xml used by sdk_deploy MuJoCo. -->
+  <xacro:include filename="$(find m20_description)/urdf/M20.urdf"/>
+  <xacro:include filename="$(find m20_description)/urdf/sensors/imu.xacro"/>
+  <xacro:include filename="$(find m20_description)/urdf/sensors/lidar.xacro"/>
+
+  <!-- Until a Gazebo motion controller is connected, keep the robot at the
+       requested spawn pose instead of letting its unactuated joints collapse. -->
+  <gazebo>
+    <static>$(arg fixed_robot)</static>
+  </gazebo>
+
+  <xacro:m20_imu parent="base_link" topic="/IMU"/>
+
+  <xacro:if value="$(arg enable_front_lidar)">
+    <xacro:m20_lidar
+      link_name="front_lidar_link"
+      joint_name="front_lidar_joint"
+      sensor_name="front_lidar"
+      topic_namespace="/sim/front_lidar"
+      horizontal_samples="$(arg lidar_columns)"
+      vertical_samples="$(arg lidar_lines)"
+      update_rate="$(arg lidar_rate)"/>
+  </xacro:if>
+
+  <xacro:if value="$(arg enable_rear_lidar)">
+    <xacro:m20_lidar
+      link_name="rear_lidar_link"
+      joint_name="rear_lidar_joint"
+      sensor_name="rear_lidar"
+      topic_namespace="/sim/rear_lidar"
+      horizontal_samples="$(arg lidar_columns)"
+      vertical_samples="$(arg lidar_lines)"
+      update_rate="$(arg lidar_rate)"/>
+  </xacro:if>
+</robot>

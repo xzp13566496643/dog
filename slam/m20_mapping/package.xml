@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>m20_mapping</name><version>0.1.0</version>
+  <description>Gazebo M20 Lightning-LM and nvblox map bundle generation.</description>
+  <maintainer email="xuzhanpeng@example.com">xuzhanpeng</maintainer>
+  <license>BSD-3-Clause</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>launch</exec_depend><exec_depend>launch_ros</exec_depend>
+  <exec_depend>lightning</exec_depend><exec_depend>m20_nav</exec_depend>
+  <exec_depend>m20_gazebo</exec_depend><exec_depend>m20_asa</exec_depend>
+  <exec_depend>nvblox_msgs</exec_depend><exec_depend>nvblox_ros</exec_depend>
+  <exec_depend>rclpy</exec_depend><exec_depend>rcl_interfaces</exec_depend>
+  <exec_depend>std_srvs</exec_depend><exec_depend>rviz2</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

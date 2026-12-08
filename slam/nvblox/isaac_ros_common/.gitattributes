@@ -1,0 +1,35 @@
+# Ignore Python files in linguist
+*.py linguist-detectable=false
+
+# Images
+*.gif -text
+*.jpg -text
+*.png -text
+*.psd -text
+
+# Archives
+*.gz -text
+*.tar -text
+*.zip -text
+
+# Documents
+*.pdf -text
+
+# Shared libraries
+*.so -text
+*.so.* -text
+
+# ROS Bags
+**/resources/**/*.zstd -text
+**/resources/**/*.db3 -text
+**/resources/**/*.yaml -text
+**/resources/**/*.bag -text
+
+# DNN Model files
+*.onnx -text
+
+# trtexec
+trtexec_x86_64 -text
+
+# Debian packages
+*.deb -text

@@ -1,0 +1,66 @@
+Panels:
+- Class: rviz_common/Displays
+  Name: Displays
+- Class: rviz_common/Views
+  Name: Views
+Visualization Manager:
+  Class: ''
+  Enabled: true
+  Global Options:
+    Background Color: 25; 29; 35
+    Fixed Frame: map
+    Frame Rate: 20
+  Displays:
+  - Class: rviz_default_plugins/MarkerArray
+    Name: 实时可通行区域（绿色全朝向，橙色受限）
+    Enabled: true
+    Topic:
+      Value: /se2_navmesh/local_display
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+  - Class: rviz_default_plugins/MarkerArray
+    Name: 实时有效性（蓝色为历史或待更新）
+    Enabled: false
+    Topic:
+      Value: /se2_navmesh/local_validity_display
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+      Depth: 1
+  - Class: rviz_default_plugins/Grid
+    Name: 参考网格
+    Enabled: true
+    Cell Size: 1
+    Plane Cell Count: 40
+  - Class: rviz_default_plugins/Odometry
+    Name: M20实时位姿
+    Enabled: true
+    Topic:
+      Value: /nvblox_lio/odom
+      Reliability Policy: Best Effort
+      Durability Policy: Volatile
+      Depth: 1
+    Keep: 1
+    Shape: Arrow
+    Color: 255; 255; 255
+    Position Tolerance: 0.02
+    Angle Tolerance: 0.02
+  Tools:
+  - Class: rviz_default_plugins/Interact
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/Select
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Near Clip Distance: 0.01
+      Distance: 12
+      Pitch: 0.75
+      Yaw: 0.2
+      Target Frame: <Fixed Frame>
+      Focal Point:
+        X: 0
+        Y: 0
+        Z: 0
+Window Geometry:
+  Width: 1280
+  Height: 720
