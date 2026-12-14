@@ -1,4 +1,7 @@
-"""Replay a captured scene without ROS or robot outputs."""
+"""不启动 ROS 地重放已捕获场景，对照早期网格与深度联合通行诊断。
+
+Replay a captured scene without ROS or robot outputs.
+"""
 import argparse
 import json
 import numpy as np
@@ -8,6 +11,7 @@ from fast_raster import rasterize
 
 
 def replay(path, config):
+    """读取场景中的网格、相机和深度数据，重放地形检查并返回诊断。"""
     with np.load(path) as archive:
         scene = {key:archive[key] for key in archive.files}
     terrain = Terrain(config)

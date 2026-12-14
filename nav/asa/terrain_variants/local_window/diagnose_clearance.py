@@ -1,4 +1,7 @@
-"""Offline explanation of missing clearance evidence; never changes parameters."""
+"""离线分析采集场景中为什么缺少可通行或净空证据，不修改算法参数。
+
+Offline explanation of missing clearance evidence; never changes parameters.
+"""
 import argparse
 import json
 import math
@@ -10,6 +13,7 @@ from fast_raster import rasterize_blocks
 
 
 def diagnose(path):
+    """读取捕获数据并检查支撑、净空和相关观测，整理诊断结果。"""
     with np.load(path) as f:
         d={k:f[k] for k in f.files}
     c=Config()

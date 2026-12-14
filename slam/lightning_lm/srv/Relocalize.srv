@@ -1,0 +1,7 @@
+# Initial estimate in the localization map frame. Orientation is a quaternion.
+geometry_msgs/PoseStamped pose
+---
+# Acceptance means queued for sensor processing, not localization success.
+bool accepted
+uint64 request_id
+string message

@@ -1,3 +1,5 @@
+// 用水平格坐标索引竖直列，把不同高度的候选地面归在同一 XY 列。
+
 #pragma once
 #include <algorithm>
 #include <cstdint>
@@ -9,16 +11,18 @@
 // Compact column lookup for the bounded query window. Preserve original
 // per-column order (important for ties); fall back for sparse distant input.
 class ColumnIndex {
-  struct Key {int64_t x,y;bool operator==(const Key& k)const{return x==k.x&&y==k.y;}};
-  struct Hash {size_t operator()(const Key& k)const{return std::hash<int64_t>{}(k.x)^
+  struct Key {int64_t x,y;/* 按 X、Y 整数格索引判断两个键是否相同。 */ bool operator==(const Key& k)const{return x==k.x&&y==k.y;}};
+  struct Hash {/* 把格的 X、Y 索引组合成哈希值，供列索引查找。 */ size_t operator()(const Key& k)const{return std::hash<int64_t>{}(k.x)^
       (std::hash<int64_t>{}(k.y)*0x9e3779b97f4a7c15ULL);}};
   std::unordered_map<Key,std::vector<size_t>,Hash> sparse_;
   std::vector<size_t> offsets_,indices_,empty_;
   int64_t x0_=0,y0_=0,x1_=0,y1_=0;size_t width_=0;
  public:
   using Iterator=std::vector<size_t>::const_iterator;
-  struct Range {Iterator first,last;Iterator begin()const{return first;}Iterator end()const{return last;}
+  struct Range {Iterator first,last;/* 返回当前列的首个记录下标指针。 */ Iterator begin()const{return first;}/* 返回当前列的末尾迭代指针。 */ Iterator end()const{return last;}
+    // 判断当前列是否没有记录。
     bool empty()const{return first==last;}};
+  // 按 XY 统计各列并将记录编号整理成连续存储。
   ColumnIndex(size_t n,const int64_t* xy) {
     if(!n)return;
     x0_=x1_=xy[0];y0_=y1_=xy[1];
@@ -35,6 +39,7 @@ class ColumnIndex {
     auto next=offsets_;indices_.resize(n);
     for(size_t i=0;i<n;++i)indices_[next[cell(i)]++]=i;
   }
+  // 查找指定 XY 的地面记录区间，缺失时返回空区间。
   Range get(int64_t x,int64_t y)const {
     if(width_){
       if(x<x0_ || x>x1_ || y<y0_ || y>y1_)return {empty_.begin(),empty_.end()};

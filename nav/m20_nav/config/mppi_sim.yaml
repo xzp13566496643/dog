@@ -1,4 +1,4 @@
-# Nav2 1.1.x (ROS Humble), flat-ground Gazebo local control only.
+# Nav2 1.1.x (ROS Humble), flat-ground Gazebo model, also used by the stair fallback.
 controller_server:
   ros__parameters:
     use_sim_time: true

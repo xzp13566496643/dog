@@ -1,4 +1,6 @@
-"""Graph nodes retain metric pose witnesses; edges validate swept bodies.
+"""保留格内真实位姿证据，并在构造位姿图时验证沿边的机体扫掠。
+
+Graph nodes retain metric pose witnesses; edges validate swept bodies.
 
 A feasible yaw bit no longer asserts its whole bin is feasible, and a feasible
 cell no longer asserts its center is feasible. Never infer edges from bits.
@@ -15,6 +17,7 @@ _lib.mesh_store_motions.restype=ctypes.c_int
 
 
 def capture(mesh,low,high):
+    """从原生 Mesh 中提取指定范围内的几何，供独立图构建使用。"""
     low,high=mesh.bounds(low,high);ptr=ctypes.c_void_p();count=ctypes.c_size_t()
     if _lib.mesh_store_geometry(mesh._ptr,low.ctypes.data,high.ctypes.data,ctypes.byref(ptr),ctypes.byref(count)):
         raise RuntimeError('Cannot capture graph Mesh')
@@ -25,6 +28,7 @@ def capture(mesh,low,high):
 
 
 def validate(mesh,motions,groups,c):
+    """批量验证候选运动段，返回通过支撑和机体扫掠检查的结果。"""
     if not motions:return np.zeros(0,dtype=bool)
     data=np.ascontiguousarray(motions,dtype=np.float64).reshape(-1,12)
     groups=np.ascontiguousarray(groups,dtype=np.int64);accepted=np.zeros(len(data),dtype=np.uint8)
@@ -37,6 +41,7 @@ def validate(mesh,motions,groups,c):
 def build(results,c,triangles,bounds):
     # Bound export to the current observed local window; old retained colored
     # cells are history, not graph permission on the current floor.
+    """用分块结果和原始几何构建经过物理验证的位姿图。"""
     cells={};bins=c.yaw_bins;nodes=[];edges=[];by_xy={}
     for result in results.values():
         if result.pose_states is None:continue
@@ -53,6 +58,7 @@ def build(results,c,triangles,bounds):
             cells[key]=(states,int(result.comfortable_masks[i]));by_xy.setdefault(key[:2],[]).append(key)
     motions=[];pending=[];groups=[];seen=set()
     def edge(a,b,kind):
+        """登记一条待检查的相邻位姿连接及其类型。"""
         key=tuple(sorted((a[0],b[0])))
         if key in seen:return None
         seen.add(key)

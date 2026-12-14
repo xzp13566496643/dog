@@ -1,3 +1,5 @@
+"""测试完整 ASA 查询，从小型 Mesh 建图到搜索、运动复核和地形标注。"""
+
 import json
 import math
 from pathlib import Path
@@ -13,11 +15,13 @@ from paper_pipeline import Config
 
 
 def plane(x0, y0, x1, y1, z=0.):
+    """创建指定平面范围和高度的四边形 Mesh。"""
     return (np.array([[x0,y0,z],[x1,y0,z],[x1,y1,z],[x0,y1,z]], dtype=float),
             np.array([[0,1,2],[0,2,3]], dtype=np.int64))
 
 
 def make(directory, blocks):
+    """将测试 Mesh 写入临时目录并构建对应的导航地图。"""
     arrays = {'keys': np.asarray(list(blocks), dtype=np.int32)}
     for i, (v, t) in enumerate(blocks.values()):
         arrays['v'+str(i)], arrays['t'+str(i)] = v, t
@@ -31,6 +35,7 @@ def make(directory, blocks):
 class GlobalPlannerTests(unittest.TestCase):
     def test_corner_prefers_room_away_from_inner_boundary(self):
         # L-shaped floor: shortest paths hug the inside elbow at (1, 1).
+        """验证转角路径会适当远离内侧边界。"""
         blocks={(0,0,0):plane(-3,-1,1,1), (1,0,0):plane(-1,1,1,4)}
         with tempfile.TemporaryDirectory() as path:
             centered=make(Path(path),blocks)
@@ -43,6 +48,7 @@ class GlobalPlannerTests(unittest.TestCase):
             self.assertEqual(new['motion_segments_verified'],len(new['poses'])-1)
 
     def test_start_entry_accounts_for_height_not_just_xy(self):
+        """验证起点入口匹配同时考虑平面距离和楼层高度。"""
         from types import SimpleNamespace
         planner=Planner.__new__(Planner)
         planner.positions=[np.array([.027,0,.13]),np.array([.045,0,0.])]
@@ -56,6 +62,7 @@ class GlobalPlannerTests(unittest.TestCase):
         self.assertAlmostEqual(metadata['distance_m'],.045)
 
     def test_off_map_start_uses_checked_entry_without_certifying_connection(self):
+        """验证地图外起点只连到经检查的入口，不把未知连接误标为已验证。"""
         with tempfile.TemporaryDirectory() as path:
             planner=make(Path(path),{(0,0,0):plane(-3,-2,3,2)})
             actual=[-3.05,0,.01,0.]
@@ -73,6 +80,7 @@ class GlobalPlannerTests(unittest.TestCase):
                 with self.assertRaises(NoPath):planner.query(outside,[1.,0,.01],snap_start=True)
 
     def test_free_floor_asa_exact_endpoints_and_goal_yaw(self):
+        """验证平地查询保留准确起终点和指定终点朝向。"""
         with tempfile.TemporaryDirectory() as path:
             planner = make(Path(path), {(0,0,0):plane(-3,-2,3,2)})
             result = planner.query([-1.5,0,.01,0.], [1.5,0,.01], goal_yaw=math.pi/2)
@@ -85,6 +93,7 @@ class GlobalPlannerTests(unittest.TestCase):
             self.assertEqual(len(planner.positions), planner.base_positions)
             calls=[]
             def cancelled():
+                """提供可由测试控制的取消条件，触发规划中止。"""
                 calls.append(True)
                 return len(calls)>1
             with self.assertRaises(PlanningCancelled):
@@ -103,6 +112,7 @@ class GlobalPlannerTests(unittest.TestCase):
             self.assertFalse(fresh.edge_cache)
 
     def test_overlapping_floors_do_not_connect_without_stairs(self):
+        """验证没有楼梯的重叠楼层不会被搜索连在一起。"""
         with tempfile.TemporaryDirectory() as path:
             planner = make(Path(path), {(0,0,0):plane(-2,-2,2,2), (0,0,5):plane(-2,-2,2,2,3.)})
             with self.assertRaises(NoPath):
@@ -111,6 +121,7 @@ class GlobalPlannerTests(unittest.TestCase):
                 planner.project([0,0,1.5])
 
     def test_body_width_corridor_keeps_actual_heading_without_full_bin_proof(self):
+        """验证刚够机身宽的走廊在缺少整槽证明时仍能保留实际可行朝向。"""
         from test_physical_clearance import corridor
         with tempfile.TemporaryDirectory() as path:
             planner=make(Path(path),corridor())
@@ -132,6 +143,7 @@ class GlobalPlannerTests(unittest.TestCase):
             self.assertTrue(planner.query([-1.,.05,.01,0.],[1.,.05,.01])['success'])
 
     def test_changed_mesh_invalidates_saved_graph(self):
+        """验证替换源 Mesh 后，旧导航图的完整性检查会失败。"""
         with tempfile.TemporaryDirectory() as path:
             directory=Path(path)
             make(directory,{(0,0,0):plane(-2,-2,2,2)})
@@ -140,6 +152,7 @@ class GlobalPlannerTests(unittest.TestCase):
                 Planner(directory)
 
     def test_free_goal_heading_in_rotated_body_width_corridor(self):
+        """验证旋转狭窄走廊里的自由目标朝向仍可找到通路。"""
         from test_physical_clearance import corridor
         angle=math.radians(17.3)
         with tempfile.TemporaryDirectory() as path:
@@ -152,12 +165,14 @@ class GlobalPlannerTests(unittest.TestCase):
                 self.assertAlmostEqual(math.sin(p[3]-angle),0.,places=6)
 
     def test_missing_floor_cannot_be_shortened_across(self):
+        """验证缺少连续地面时不会被拉直步骤越过。"""
         blocks={(0,0,0):plane(-3,-2,-.2,2), (1,0,0):plane(.2,-2,3,2)}
         c=Config(max_step=.2,max_slope_deg=40.)
         checker=MotionChecker(blocks,c)
         self.assertFalse(checker.motion([-1,0,.01,0.],[1,0,.01,0.]))
 
     def test_multifloor_stairs_and_return_above_start(self):
+        """验证多层楼梯查询能穿越不同楼层并回到高处。"""
         blocks={(0,0,0):plane(-2,-3,0,3)}
         for i in range(20):
             blocks[(i+1,0,0)]=plane(i*.35,-1.2,(i+1)*.35,1.2,(i+1)*.15)

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 上游独立查看入口。加载已有的通行图并启动 ASA 和 RViz，不启动整车或发送速度。
 set -eo pipefail
 planner_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 planner_root=$(dirname -- "$planner_dir")
@@ -31,6 +32,7 @@ mkdir -p -- "$planner_map/runtime"
 "$planner_python" "$planner_dir/ros_node.py" "$planner_map" > "$planner_map/runtime/planner.log" 2>&1 &
 planner_pid=$!
 rviz_pid=
+# 退出时仅停止由本脚本启动的 RViz 和规划子进程，并回收它们。
 cleanup() {
   if [[ -n "$rviz_pid" ]]; then kill -TERM "$rviz_pid" 2>/dev/null || true; fi
   kill -INT "$planner_pid" 2>/dev/null || true

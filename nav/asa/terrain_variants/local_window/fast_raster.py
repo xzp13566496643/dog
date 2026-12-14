@@ -1,3 +1,5 @@
+"""封装 C++ 的三角网格栅格化、足迹掩码评估和深度矩形检查。"""
+
 import ctypes
 from pathlib import Path
 from collections import defaultdict
@@ -24,6 +26,7 @@ _dtype = np.dtype([('ix','i4'),('iy','i4'),('support','i4'),('reserved','i4'),
 
 
 def evaluate_masks_native(neighbors,missing,z,ceiling,known,covered,masks,height):
+    """调用原生例程，批量计算候选位置的足迹掩码。"""
     neighbors=np.ascontiguousarray(neighbors,dtype=np.int64)
     missing=np.ascontiguousarray(missing,dtype=np.uint8)
     z=np.ascontiguousarray(z,dtype=np.float64)
@@ -46,6 +49,7 @@ def evaluate_masks_native(neighbors,missing,z,ceiling,known,covered,masks,height
 
 
 def rectangles_clear(depth, lo, hi, threshold):
+    """检查一批图像矩形内是否都有满足阈值的深度证据。"""
     depth = np.ascontiguousarray(depth,dtype=np.float32)
     lo = np.ascontiguousarray(lo,dtype=np.int64).reshape(-1,2)
     hi = np.ascontiguousarray(hi,dtype=np.int64).reshape(-1,2)
@@ -59,6 +63,7 @@ def rectangles_clear(depth, lo, hi, threshold):
 
 
 def rasterize(vertices, triangles, config, triangle_owners=None):
+    """调用原生栅格化，把三角面转换为格内记录并保留来源归属。"""
     vertices = np.ascontiguousarray(vertices,dtype=np.float64).reshape(-1,3)
     triangles = np.ascontiguousarray(triangles,dtype=np.int64).reshape(-1,3)
     if not np.isfinite(vertices).all():
@@ -90,7 +95,10 @@ def rasterize(vertices, triangles, config, triangle_owners=None):
 
 
 def rasterize_blocks(blocks, config):
-    """One native/GEOS batch, retaining exact block ownership for deletion."""
+    """批处理多个 Mesh 块的栅格化结果，并按来源拆回各块。
+
+    One native/GEOS batch, retaining exact block ownership for deletion.
+    """
     keys, vertices, triangles, owners = [], [], [], []
     offset = 0
     for key,(v,t) in blocks.items():

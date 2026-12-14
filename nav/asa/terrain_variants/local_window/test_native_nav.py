@@ -1,3 +1,5 @@
+"""覆盖原生导航分类的参考一致性、实时调度和历史导出。"""
+
 import unittest
 from dataclasses import replace
 
@@ -11,6 +13,7 @@ from test_paper_pipeline import grid, plane, combine, signature
 
 class NativeNavigationTests(unittest.TestCase):
     def test_nearby_group_precedes_old_distant_group_but_fifo_turn_prevents_starvation(self):
+        """验证优先计算近邻，同时防止距离较远的旧任务被饿死。"""
         blocks={(0,0,0):plane(.1,.1,1.5,1.5),
                 (2,0,0):plane(3.3,.1,4.7,1.5),
                 (-4,0,0):plane(-6.3,.1,-4.9,1.5)}
@@ -27,6 +30,7 @@ class NativeNavigationTests(unittest.TestCase):
         self.assertFalse(e._completed_groups)
 
     def test_exact_interval_cache_revalidates_changed_mesh_and_invalidates_on_config(self):
+        """验证间隔缓存会重新校验变化的 Mesh，并在配置更新后失效。"""
         e=Engine(native_mesh=True);v,t=plane(-2,-2,2,2,.011)
         e.update({(0,0,0):(v,t)});e.process(100000,defer_polygons=True)
         initial=signature(e)
@@ -43,6 +47,7 @@ class NativeNavigationTests(unittest.TestCase):
         e.update({},clear=True);self.assertFalse(e._span_signatures)
 
     def test_global_export_runs_in_spawned_process_without_native_pointer_copy(self):
+        """验证历史导出可在独立进程运行而无需拷贝原生指针。"""
         import json
         import multiprocessing
         from concurrent.futures import ProcessPoolExecutor
@@ -61,6 +66,7 @@ class NativeNavigationTests(unittest.TestCase):
         self.assertEqual(len(data['polygons']),len(e.snapshot(rebuild_polygons=True)['polygons']))
 
     def test_native_mesh_batches_match_reference_and_reconfigure(self):
+        """验证原生分块更新和参数重算与参考实现一致。"""
         blocks={(0,0,0):combine(plane(-2,-2,2,2),plane(-1,-1,1,1,.8,downward=True)),
                 (1,0,0):plane(-2,-2,2,2,1.4)}
         native=Engine(native_mesh=True);reference=Engine(native_classify=False)
@@ -80,6 +86,7 @@ class NativeNavigationTests(unittest.TestCase):
         self.assertEqual(len(native.index.blocks),0)
 
     def compare(self, spans, config=Config(), roots=None):
+        """比较给定地面和部分查询根节点的原生与参考分类。"""
         masks=footprint_masks(config)
         expected=classify_reference(spans,config,masks)
         got=Classifier(config,masks)(spans,roots)
@@ -89,11 +96,13 @@ class NativeNavigationTests(unittest.TestCase):
         self.assertEqual([got[2][i] for i in ids],[expected[2][i] for i in ids])
 
     def test_flat_layers_and_limited_roots(self):
+        """验证多层平地中的选定根节点分类。"""
         spans=grid()+grid(z=1.3)
         self.compare(spans)
         self.compare(spans,roots=list(range(0,len(spans),7)))
 
     def test_random_holes_bad_slope_low_roof_and_steps(self):
+        """在随机孔洞、陡坡、低顶棚和台阶上对比分类结果。"""
         rng=np.random.default_rng(933)
         for _ in range(4):
             spans=[]
@@ -107,6 +116,7 @@ class NativeNavigationTests(unittest.TestCase):
             self.compare(spans)
 
     def test_full_engine_matches_all_roots_for_multilayer_and_deletion(self):
+        """验证多楼层块和删除更新的最终掩码与全量分类一致。"""
         c=Config()
         blocks={(0,):combine(plane(-2,-2,2,2),plane(-1,-1,1,1,.8,downward=True)),
                 (1,):plane(-2,-2,2,2,1.4)}
@@ -119,6 +129,7 @@ class NativeNavigationTests(unittest.TestCase):
                 self.assertEqual(result.reasons,reference.results[key].reasons)
 
     def test_reconfigured_classifier_uses_new_envelope(self):
+        """验证新机身包络参数会用于后续原生分类。"""
         e=Engine();e.update({(0,):plane(-1,-1,1,1)});e.process(100000)
         c=replace(e.config,width=.2,height=.5)
         e.reconfigure(c);e.process(100000)

@@ -1,3 +1,4 @@
+# 上游地形分类节点的 ROS 参数，配置传感器话题、栅格和机身通行约束。
 se2_terrain_check:
   ros__parameters:
     output_frame: nvblox_odom

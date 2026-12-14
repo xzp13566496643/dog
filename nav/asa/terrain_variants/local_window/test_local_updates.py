@@ -1,3 +1,5 @@
+"""测试实时地形的增量缓存、调度公平性和更新来源记录。"""
+
 import unittest
 from dataclasses import replace
 from unittest.mock import patch
@@ -12,6 +14,7 @@ from terrain import footprint_masks
 
 class RealtimeGeometryTests(unittest.TestCase):
     def test_cached_raster_matches_original_after_replace_delete_and_reset(self):
+        """验证替换、删除和重置后的栅格缓存与原始计算一致。"""
         c = Config(length=.2, width=.16, side_margin=0., yaw_bins=8, sweep_sample_deg=3.)
         cached, reference = Engine(c), Engine(c, cache_raster=False)
         batches = [({(0,): plane(-2, -2, 2, 2), (1,): plane(-1, -1, 1, 1, 1.1)}, False),
@@ -27,6 +30,7 @@ class RealtimeGeometryTests(unittest.TestCase):
             self.assertEqual(cached.snapshot(), reference.snapshot())
 
     def test_native_classification_matches_reference_on_noisy_layered_holes(self):
+        """验证有噪声的多层孔洞场景中原生分类与参考匹配。"""
         c = Config()
         masks = footprint_masks(c)
         rng = np.random.default_rng(991)
@@ -45,6 +49,7 @@ class RealtimeGeometryTests(unittest.TestCase):
             self.assertEqual(actual[2], expected[2])
 
     def test_empty_slabs_do_not_consume_completion_budget(self):
+        """验证空分块不消耗有效的完成预算。"""
         e = Engine()
         e.pending.update((x, 0, 0) for x in range(20))
         e.process(1)
@@ -52,6 +57,7 @@ class RealtimeGeometryTests(unittest.TestCase):
         self.assertEqual(len(e.completed_keys), 20)
 
     def test_zero_deadline_and_deferred_polygons(self):
+        """验证零时间预算以及延迟构建多边形的模式。"""
         e = Engine()
         e.update({(0,): plane(-1.5, -1.5, 1.5, 1.5)})
         pending = e.pending.copy()
@@ -62,6 +68,7 @@ class RealtimeGeometryTests(unittest.TestCase):
         self.assertFalse(e.snapshot()['polygons'])
 
     def test_fair_queue_does_not_starve_old_tile_under_new_updates(self):
+        """验证持续的新更新不会让较旧分块长期得不到处理。"""
         e = Engine()
         e.update({(0,): plane(10, 10, 11, 11)})
         oldest = min(e._group_order, key=e._group_order.get)
@@ -71,6 +78,7 @@ class RealtimeGeometryTests(unittest.TestCase):
 
 class ProvenanceTests(unittest.TestCase):
     def test_superseded_updates_preserve_oldest_wait_not_only_newest(self):
+        """验证同块再次更新会同时保留最早等待和最新来源。"""
         e = Engine()
         e.update({(0,): plane(-1, -1, 1, 1)})
         tracker = LocalUpdates()
@@ -87,6 +95,7 @@ class ProvenanceTests(unittest.TestCase):
         self.assertEqual(tracker.sequence, 1)
 
     def test_deleted_tiles_are_explicit_empty_replacements(self):
+        """验证删除的分块明确发出空替换，以清除旧结果。"""
         e = Engine()
         e.update({(0,): plane(-1, -1, 1, 1)})
         e.process(100000)

@@ -1,8 +1,8 @@
-"""A*--String Pulling--A* on a height-preserving, yaw-layered polygon mesh.
+"""加载静态导航网格并实现 ASA 查询。输入起终位姿，输出经过验证的三维路径、地形段和诊断信息。
 
-Independent implementation of SE(2) NavMesh, Section V-C. Polygon-edge
-midpoints form the initial graph. Physical-pose witnesses supplement the
-discrete layers in the existing classifier's sub-cell narrow passages.
+输入    起点 [x, y, z, yaw] + 目标 [x, y, z] + 可选的目标 yaw
+地图    navmesh.json + field.npz + 原始 mesh.npz
+输出    一串 [x, y, z, yaw] 路径点 + 地形模式 + 规划诊断
 """
 from collections import defaultdict
 import hashlib
@@ -31,6 +31,7 @@ class PlanningCancelled(RuntimeError):
 
 class Planner:
     def __init__(self, directory, longitudinal=.4, lateral=.2, yaw_rate=.6, clearance_weight=6.):
+        """读取地图和配置、校验 Mesh 哈希，并初始化通道、朝向状态和运动检查器。"""
         self.directory = Path(directory)
         self.document = json.loads((self.directory / 'navmesh.json').read_text())
         self.config = Config(**self.document['config'])
@@ -69,6 +70,7 @@ class Planner:
         self.base_positions = len(self.positions)
 
     def add_position(self, xyz, owners, mask, angles=None):
+        """登记候选位置、所属区域和允许朝向，返回它在图中的编号。"""
         pid = len(self.positions)
         self.positions.append(np.asarray(xyz, dtype=float))
         self.angles.append(angles if angles is not None else
@@ -79,6 +81,7 @@ class Planner:
         return pid
 
     def add_refined_witnesses(self):
+        """从通行场补入格内经过几何检查的位姿，保留窄道里的可行状态。"""
         path = self.directory / 'field.npz'
         if not path.exists():
             return
@@ -123,10 +126,12 @@ class Planner:
                             self.extra[b].add(a)
 
     def pose(self, node):
+        """把搜索节点编号和朝向槽转换为实际的 x、y、z、yaw。"""
         pid, yaw = node
         return np.r_[self.positions[pid], self.angles[pid][yaw]]
 
     def candidates(self, xyz, tolerance=.25):
+        """查找与目标 XY 和高度相容的多边形投影候选。"""
         p = np.asarray(xyz, dtype=float)
         found = []
         for raw_i in self.tree.query(box(p[0]-tolerance, p[1]-tolerance, p[0]+tolerance, p[1]+tolerance)):
@@ -141,6 +146,7 @@ class Planner:
         return found
 
     def project(self, xyz, tolerance=.25):
+        """将给定三维点投影到允许范围内的候选地面，返回位置和区域编号。"""
         from shapely.ops import nearest_points
         p = np.asarray(xyz, dtype=float)
         if p.shape != (3,) or not np.isfinite(p).all():
@@ -157,6 +163,7 @@ class Planner:
         return point, region
 
     def default_start(self):
+        """以记录轨迹的末端推导独立预览的默认起点，缺少有效轨迹则失败。"""
         if not len(self.trajectory):
             raise NoPath('地图没有起始位姿，请先设置起点。')
         row = self.trajectory[-1]
@@ -176,7 +183,9 @@ class Planner:
         return np.r_[point, yaw]
 
     def resolve_start(self, start, snap=False, radius=.75):
-        """Choose a map entry pose; FIRST must traverse any off-map connection live.
+        """验证实时起点所在区域，必要时寻找近邻可行入口并标出需局部连接的部分。
+
+        Choose a map entry pose; FIRST must traverse any off-map connection live.
 
         Never certify or insert a fictitious straight edge from the measured
         robot pose. Bound XY distance and height to avoid snapping across floors.
@@ -227,6 +236,7 @@ class Planner:
         raise NoPath(f'实际起点同层 {radius:.2f} 米内没有可用的地图接入位姿。')
 
     def cost(self, a, b):
+        """按平移、侧向和转向代价计算两状态间的基础运动成本。"""
         delta = b[:2]-a[:2]
         c, s = math.cos(a[3]), math.sin(a[3])
         vl, vt, omega = self.speeds
@@ -234,7 +244,9 @@ class Planner:
         return base * self.clearance.edge_factors(np.asarray([a[:3]]), np.asarray([b[:3]]))[0]
 
     def voxel_proof(self, a, b):
-        """The paper's continuous-yaw voxel-mask guarantee within a polygon.
+        """判断已有栅格证明能否覆盖给定状态或运动段。
+
+        The paper's continuous-yaw voxel-mask guarantee within a polygon.
 
         A refined feasible bit alone never qualifies. Its complete swept channel
         must be independently certified by the footprint classifier in EVERY
@@ -260,23 +272,27 @@ class Planner:
         return False
 
     def astar(self, start, goals, chain=None, timeout=60.):
+        """调用原生搜索后端在全图或限定区域连接中查找目标状态。"""
         from search import Search
         if not hasattr(self, 'search'):
             self.search = Search(self)
         return self.search.run(start, goals, chain, timeout)
 
     def prepare(self):
+        """预建静态搜索图和可复用的校验数据。"""
         from search import Search
         if not hasattr(self, 'search'):
             self.search = Search(self)
         self.search.prepare()
 
     def check_cancelled(self):
+        """检查当前请求是否已被取消，必要时中止计算。"""
         cancelled = getattr(self, '_cancelled', None)
         if cancelled is not None and cancelled():
             raise PlanningCancelled('目标已更新，取消旧查询。')
 
     def region_sequence(self, path):
+        """沿已找到的节点路径提取经过的区域顺序，遇到不连续连接时拒绝。"""
         sequence = []
         for a, b in zip(path, path[1:]):
             common = set(self.owners[a[0]]) & set(self.owners[b[0]])
@@ -295,6 +311,7 @@ class Planner:
         return sequence
 
     def straighten(self, path):
+        """沿多边形的公共边参数化转折点，优化折线代价以拉直路径。"""
         sequence = self.region_sequence(path)
         if not sequence:
             return None
@@ -312,9 +329,11 @@ class Planner:
         base, delta = edges[:, 0], edges[:, 1]-edges[:, 0]
 
         def points(t):
+            """由每个公共边上的插值参数重建三维折线。"""
             return np.vstack([start, base+t[:, None]*delta, end])
 
         def objective(t):
+            """计算当前插值参数对应的路径代价和梯度。"""
             value, gradient = self.clearance.objective(points(t))
             return value, np.einsum('ij,ij->i', gradient[1:-1], delta)
 
@@ -323,7 +342,9 @@ class Planner:
         return points(result.x), sequence
 
     def straighten_sections(self, path):
-        """String-pull polygon corridors, retaining exact sub-cell anchors.
+        """分段拉直路线，同时保留窄道等仍依赖物理证明的锚点。
+
+        String-pull polygon corridors, retaining exact sub-cell anchors.
 
         Partial-cell witnesses do not certify a whole polygon. Their metric
         transitions bound each string-pulling section instead of being silently
@@ -332,9 +353,11 @@ class Planner:
         output=[];sections=0
 
         def original(node):
+            """把原搜索节点封装成可保留的路径锚点。"""
             return dict(xyz=self.positions[node[0]].copy(), owners=list(self.owners[node[0]]), source=node[0])
 
         def append_section(nodes):
+            """处理并收集当前路径段的拉直结果或原始节点。"""
             nonlocal sections
             if not nodes:return
             pulled=self.straighten(nodes) if len(nodes)>1 else None
@@ -366,7 +389,10 @@ class Planner:
         return compact,sections
 
     def endpoint_angles(self, xyz, region):
-        """Keep actual non-bin headings when querying a refined narrow cell."""
+        """对指定位置和区域生成并验证起终点可用的实际朝向。
+
+        Keep actual non-bin headings when querying a refined narrow cell.
+        """
         mask=int(self.polygons[region]['yaw_mask'])
         angles={y:y*2*math.pi/self.bins for y in range(self.bins) if mask & (1<<y)}
         choices={}
@@ -383,6 +409,7 @@ class Planner:
         return angles
 
     def query(self, start, goal, goal_yaw=None, timeout=60., cancelled=None, snap_start=False):
+        """检查起终点，搜索、拉直和复核路径，再附加地形分段并返回规划结果。"""
         started = time.monotonic()
         if len(start) != 4 or not np.isfinite(start).all() or (goal_yaw is not None and not math.isfinite(goal_yaw)):
             raise NoPath('起点位置与朝向必须为有限值。')

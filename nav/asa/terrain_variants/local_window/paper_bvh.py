@@ -1,4 +1,6 @@
-"""Incremental mesh storage with an AABB BVH over blocks and their triangles.
+"""增量存储网格块，并用块级和三角面级 BVH 缩小区域查询范围。
+
+Incremental mesh storage with an AABB BVH over blocks and their triangles.
 
 Queries return triangle *candidates*: intersection of triangle and query AABBs
 is conservative, and the downstream voxelizer performs the geometric test.
@@ -25,12 +27,14 @@ class _Node:
 
 class _BVH:
     def __init__(self, low, high, leaf_size=8):
+        """保存包围盒及叶大小，创建 Python BVH 参考树。"""
         self.low = low
         self.high = high
         self.leaf_size = leaf_size
         self.root = self._build(np.arange(len(low), dtype=np.int64)) if len(low) else None
 
     def _build(self, indices):
+        """递归划分索引并构造一棵子树。"""
         low = self.low[indices].min(axis=0)
         high = self.high[indices].max(axis=0)
         if len(indices) <= self.leaf_size:
@@ -43,6 +47,7 @@ class _BVH:
                      self._build(indices[order[middle:]]))
 
     def query(self, low, high):
+        """返回与给定查询盒相交的包围盒索引。"""
         result = []
         visited = 0
         stack = [self.root] if self.root is not None else []
@@ -68,7 +73,10 @@ class _BVH:
         return np.asarray(sorted(result), dtype=np.int64), visited
 
     def iter_hits(self, low, high, visits):
-        """Yield matching primitive indices lazily, for existence queries."""
+        """遍历相交树枝并记录访问次数。
+
+        Yield matching primitive indices lazily, for existence queries.
+        """
         stack = [self.root] if self.root is not None else []
         lx, ly, lz = low
         hx, hy, hz = high
@@ -101,6 +109,7 @@ class _Block:
     raster_cache: dict = field(default_factory=dict)
 
     def bounds(self):
+        """返回当前网格块的轴对齐包围盒。"""
         return self.low.copy(), self.high.copy()
 
 
@@ -113,6 +122,7 @@ class MeshIndex:
     """
 
     def __init__(self, triangle_leaf_size=8, block_leaf_size=4, native=True):
+        """初始化块级索引、三角面索引和查询统计，选择可用的实现后端。"""
         if int(triangle_leaf_size) < 1 or int(block_leaf_size) < 1:
             raise ValueError("BVH leaf sizes must be positive")
         self.triangle_leaf_size = int(triangle_leaf_size)
@@ -128,9 +138,11 @@ class MeshIndex:
 
     @property
     def blocks(self):
+        """返回当前持有的网格块映射。"""
         return MappingProxyType(self._blocks)
 
     def _reset_stats(self):
+        """将本次索引查询的统计计数复位。"""
         self.stats.clear()
         self.stats.update(block_count=0, triangle_count=0, queries=0,
                           top_level_rebuilds=0, top_nodes_visited=0,
@@ -140,6 +152,7 @@ class MeshIndex:
 
     @staticmethod
     def _arrays(vertices, triangles):
+        """验证顶点形状、有限性和三角面索引。"""
         vertices = np.asarray(vertices, dtype=np.float64)
         triangles = np.asarray(triangles)
         if vertices.size == 0:
@@ -163,13 +176,17 @@ class MeshIndex:
         return vertices.copy(), np.array(triangles, dtype=np.int64, copy=True)
 
     def replace(self, key, vertices, triangles):
+        """验证输入后插入、替换或删除一个块。"""
         if not isinstance(key, tuple):
             raise TypeError("mesh block keys must be tuples")
         vertices, triangles = self._arrays(vertices, triangles)
         return self.replace_validated(key,vertices,triangles)
 
     def replace_validated(self,key,vertices,triangles):
-        """Internal ownership transfer after _arrays; avoid validating/copying twice."""
+        """用已验证的数组更新单块网格，使块级索引等待重建。
+
+        Internal ownership transfer after _arrays; avoid validating/copying twice.
+        """
         old = self._blocks.get(key)
         old_bounds = old.bounds() if old is not None else None
         if not len(triangles):
@@ -194,6 +211,7 @@ class MeshIndex:
 
     def _rebuild(self):
         # repr also provides stable ordering for heterogeneous tuple components.
+        """根据当前块边界重建上层 BVH。"""
         self._keys = sorted(self._blocks, key=repr)
         low = np.array([self._blocks[key].low for key in self._keys]).reshape((-1, 3))
         high = np.array([self._blocks[key].high for key in self._keys]).reshape((-1, 3))
@@ -203,6 +221,7 @@ class MeshIndex:
 
     @staticmethod
     def _query_bounds(low, high):
+        """校验区域查询的三维上下界。"""
         low, high = np.asarray(low, dtype=np.float64), np.asarray(high, dtype=np.float64)
         if (low.shape != (3,) or high.shape != (3,) or not np.isfinite(low).all()
                 or not np.isfinite(high).all() or np.any(low > high)):
@@ -210,6 +229,7 @@ class MeshIndex:
         return low, high
 
     def query(self, low, high):
+        """在两层 BVH 中筛选指定区域可能相交的三角面候选。"""
         low, high = self._query_bounds(low, high)
         if self._dirty or self._tree is None:
             self._rebuild()
@@ -235,7 +255,9 @@ class MeshIndex:
         return vertices, triangles
 
     def has_mesh(self, low, high):
-        """Return whether any triangle AABB intersects bounds, without copying.
+        """检查指定区域是否存在候选 Mesh，可在首个命中时退出。
+
+        Return whether any triangle AABB intersects bounds, without copying.
 
         Both hierarchy traversals stop at the first triangle hit. This uses
         exactly the inclusive candidate test of ``query``; it does not claim
@@ -263,7 +285,9 @@ class MeshIndex:
         return found
 
     def query_spans(self, low, high, resolution, dz, slope_cos, height):
-        """Same triangle candidates as query(), reusing block raster records.
+        """查询并合并区域内的栅格记录，生成多层候选地面。
+
+        Same triangle candidates as query(), reusing block raster records.
 
         Cache belongs to the immutable block object, so replacement/deletion
         cannot leave stale obstacle or floor records in the next heightfield.
@@ -316,6 +340,7 @@ class MeshIndex:
         return merge_records(records, dz, height)
 
     def clear(self):
+        """删除网格块并清空索引状态。"""
         self._blocks.clear()
         self._keys = []
         self._tree = None

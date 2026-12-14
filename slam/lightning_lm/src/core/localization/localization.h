@@ -1,7 +1,11 @@
 #pragma once
 
+#include <chrono>
+#include <cstdint>
 #include <fstream>
 #include <functional>
+#include <mutex>
+#include <optional>
 #include <sensor_msgs/msg/point_cloud2.hpp>
 
 #include "geometry_msgs/msg/transform_stamped.hpp"
@@ -64,8 +68,23 @@ class Localization {
 
     // void ProcessOdomMsg(const nav_msgs::msg::Odometry::SharedPtr odom_msg) override;
 
-    /// 由外部设置pose，适用于手动重定位
-    void SetExternalPose(const Eigen::Quaterniond& q, const Eigen::Vector3d& t);
+    enum class RequestState { NONE, PENDING, SUCCEEDED, FAILED };
+    struct Status {
+        std::uint64_t request_id = 0;
+        RequestState request_state = RequestState::NONE;
+        LocalizationStatus tracking_state = LocalizationStatus::IDLE;
+        bool has_match = false;
+        bool match_accepted = false;
+        double match_sensor_time_sec = 0.;
+        double confidence = 0.;
+        std::chrono::steady_clock::time_point match_at;
+        std::optional<geometry_msgs::msg::TransformStamped> pose;
+        double pose_sensor_time_sec = 0.;
+        std::chrono::steady_clock::time_point pose_at;
+    };
+    void NoteLidarReceived(double scan_stamp);
+    std::uint64_t RequestRelocalization(const SE3& pose);
+    Status GetStatus() const;
 
     /// TODO: 其他初始化逻辑
 
@@ -97,6 +116,8 @@ class Localization {
    private:
     /// 模块  ========================================================================================================
     void ProcessBufferedLidar(bool quiet_sync = false);
+    void ApplyRelocalization(double scan_begin);
+    void UpdateLocalizationStatus(const LocalizationResult& result, bool external_success);
     bool TryGlobalInitialization(const CloudPtr& scan);
     struct GlobalState;
     std::unique_ptr<GlobalState> global_;
@@ -106,6 +127,18 @@ class Localization {
     bool finished_ = false;
     std::mutex global_mutex_;  // 防止处理过程中被重复init
     Options options_;
+
+    // ROS callers can submit/query without taking the estimator lock. The
+    // sensor worker applies one retained request at a fresh scan boundary.
+    struct RelocalizationRequest {
+        SE3 pose;
+        double after_scan;
+    };
+    mutable std::mutex status_mutex_;
+    std::optional<RelocalizationRequest> pending_relocalization_;
+    Status status_;
+    double latest_lidar_stamp_ = -1.;
+    std::uint64_t applied_request_id_ = 0;  // sensor worker only
 
     /// 前端
     std::shared_ptr<LaserMapping> lio_ = nullptr;

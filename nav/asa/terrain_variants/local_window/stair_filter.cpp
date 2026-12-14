@@ -1,3 +1,5 @@
+// 在原生地面分类中判断局部支撑面，并识别有踏面连续证据的阶梯立面。
+
 // Recover a rasterized riser only between two observed, walkable treads.
 // No missing XY column is filled; every intervening height and headroom must
 // be observed. Promotion is one pass from original support, never recursive.
@@ -11,7 +13,7 @@
 // Estimate the slope of an existing upward surface from a small neighborhood.
 // The measured height/ceiling is never modified and missing cells stay missing.
 // IRLS reduces individual TSDF facet-normal noise without averaging floors.
-extern "C" int support_from_patch(size_t n,const int64_t* xy,const double* z,
+extern "C" /* 根据邻近地面样本评估支撑坡度、净空与可行性。 */ int support_from_patch(size_t n,const int64_t* xy,const double* z,
     const double* roof,uint8_t* walk,uint8_t* slope,double step,double height,
     double resolution,double max_slope_degrees) {
   try {
@@ -62,7 +64,7 @@ extern "C" int support_from_patch(size_t n,const int64_t* xy,const double* z,
   }catch(...){return -1;}
 }
 
-extern "C" int promote_stair_risers(size_t n,const int64_t* xy,const double* z,
+extern "C" /* 只在存在相邻有效踏面等几何证据时更新台阶相关的支撑标记。 */ int promote_stair_risers(size_t n,const int64_t* xy,const double* z,
     const double* roof,uint8_t* walk,uint8_t* slope,double step,double height,
     double resolution,double max_slope_degrees) {
   try {

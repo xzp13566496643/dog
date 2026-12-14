@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include <pcl/registration/icp.h>
 #include <chrono>
 #include <deque>
@@ -129,6 +131,8 @@ class LidarLoc {
 
     /// 设置init pose
     void SetInitialPose(SE3 init_pose);
+    // Read by the same localization worker that calls ProcessCloud().
+    std::uint64_t ExternalInitSuccessCount() const { return external_init_success_count_; }
 
     /// 获取定位结果
     LocalizationResult GetLocalizationResult() {
@@ -206,6 +210,7 @@ class LidarLoc {
 
     std::mutex initial_pose_mutex_;  // 初始定位锁
     bool initial_pose_set_ = false;  // 定位是否被手动设置
+    std::uint64_t external_init_success_count_ = 0;
     SE3 initial_pose_;               // 手动设置的初始位姿
     bool loc_inited_ = false;        // 定位是否初始化成功
     double last_yaw_search_time_ = -1;

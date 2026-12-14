@@ -1,4 +1,6 @@
-"""Read the release-3.2 nvblox Mesh CDR without constructing Point objects.
+"""在不构造完整 ROS 消息对象的情况下读取 nvblox Mesh CDR，并保留增量语义。
+
+Read the release-3.2 nvblox Mesh CDR without constructing Point objects.
 
 Only vertices and triangle indices are materialized; normals/colors are skipped.
 Arrays own their small buffers, so retaining one block never pins a whole message.
@@ -12,6 +14,7 @@ import numpy as np
 
 
 def check_schema(mesh, block, index):
+    """确认 Mesh、块和索引消息字段符合当前解码器使用的布局。"""
     expected = [
         {'header': 'std_msgs/Header', 'block_size_m': 'float',
          'block_indices': 'sequence<nvblox_msgs/Index3D>',
@@ -28,6 +31,7 @@ def check_schema(mesh, block, index):
 
 class Reader:
     def __init__(self, raw):
+        """根据消息头确定字节序，并初始化读取游标。"""
         self.raw = memoryview(raw)
         if len(raw) < 4 or bytes(raw[:2]) not in (b'\x00\x00', b'\x00\x01'):
             raise ValueError('Expected CDR1 Mesh encapsulation')
@@ -35,6 +39,7 @@ class Reader:
         self.offset = 4
 
     def take(self, count, alignment=4):
+        """对齐游标并按长度取出一段缓冲，越界时拒绝消息。"""
         start = self.offset + (-(self.offset - 4) % alignment)
         end = start + count
         if count < 0 or end > len(self.raw):
@@ -43,10 +48,12 @@ class Reader:
         return self.raw[start:end]
 
     def scalar(self, fmt):
+        """按指定底层类型读取一个对齐标量。"""
         size = struct.calcsize(fmt)
         return struct.unpack(self.endian + fmt, self.take(size, min(size, 4)))[0]
 
     def array(self, kind, columns=1, skip=False):
+        """读取数组或只前移游标，支持跳过不需要的法向量和颜色。"""
         count = self.scalar('I')
         data = self.take(count * columns * 4)
         if skip:
@@ -57,6 +64,7 @@ class Reader:
 
 
 def decode_mesh(raw):
+    """将 CDR Mesh 解成块增量和重置信息。"""
     r = Reader(raw)
     sec, nanosec = r.scalar('i'), r.scalar('I')
     count = r.scalar('I')
@@ -95,6 +103,7 @@ def decode_mesh(raw):
 
 
 def block_arrays(block):
+    """从已解码块中取得供几何处理使用的顶点和三角面数组。"""
     if hasattr(block, 'vertices_array'):
         return (np.asarray(block.vertices_array, dtype=np.float64),
                 np.asarray(block.triangles_array, dtype=np.int64))
@@ -103,7 +112,10 @@ def block_arrays(block):
 
 
 def mesh_summary(raw):
-    """Count geometry versus deletion messages without constructing arrays."""
+    """提取消息大小、帧和块等用于统计的摘要。
+
+    Count geometry versus deletion messages without constructing arrays.
+    """
     r=Reader(raw)
     sec,nanosec=r.scalar('i'),r.scalar('I')
     r.take(r.scalar('I'),1);r.scalar('f')
@@ -120,7 +132,10 @@ def mesh_summary(raw):
 
 
 def recolor_mesh(raw, low, high, palette):
-    """Replace only color sequences in CDR; retain every geometry/deletion byte."""
+    """按顶点高度重写颜色字段，保留原有几何、增量与删除信息。
+
+    Replace only color sequences in CDR; retain every geometry/deletion byte.
+    """
     if not math.isfinite(low) or not math.isfinite(high) or high<=low:
         raise ValueError('Invalid color height range')
     r=Reader(raw)

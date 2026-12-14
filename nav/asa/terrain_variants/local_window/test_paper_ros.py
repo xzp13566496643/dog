@@ -1,4 +1,6 @@
-"""Adapter lifecycle tests using lightweight ROS message/executor substitutes.
+"""使用轻量 ROS 替身测试 Mesh 接收、计算代次、显示和地图导出。
+
+Adapter lifecycle tests using lightweight ROS message/executor substitutes.
 
 Run on a development machine without ROS or on Jetson; geometry is intentionally
 stubbed here so these tests exercise reception, generation and publication state.
@@ -21,6 +23,7 @@ import numpy as np
 
 class Message:
     def __init__(self, **kwargs):
+        """创建可注入属性的通用测试消息。"""
         self.__dict__.update(kwargs)
 
 
@@ -29,6 +32,7 @@ class Marker:
     CUBE_LIST = 6
 
     def __init__(self):
+        """初始化替代的 RViz 标记对象。"""
         self.header = Message(frame_id='', stamp=None)
         self.pose = Message(orientation=Message(w=0), position=Message(x=0, y=0, z=0))
         self.scale = Message(x=0, y=0, z=0)
@@ -41,14 +45,17 @@ class Marker:
 
 class MarkerArray:
     def __init__(self, markers=None):
+        """用指定列表或空列表创建替代 MarkerArray。"""
         self.markers = markers or []
 
 
 class Publisher:
     def __init__(self):
+        """创建保存历史发布结果的测试发布者。"""
         self.messages = []
 
     def publish(self, message):
+        """将消息记录在内存，供测试断言查询。"""
         self.messages.append(copy.deepcopy(message))
 
 
@@ -61,8 +68,10 @@ class Config:
 
 
 def load_adapter(filename='paper_node.py', extra_modules=None):
+    """安装测试替身后动态加载指定 ROS 适配器模块。"""
     modules = {}
     def add(name, **entries):
+        """向临时模块表注入带指定属性的替身。"""
         module = types.ModuleType(name)
         module.__dict__.update(entries)
         modules[name] = module
@@ -94,6 +103,7 @@ adapter = load_adapter()
 
 class Engine:
     def __init__(self):
+        """初始化只记录分块和代次的测试引擎。"""
         self.pending = set()
         self.results = {}
         self.generation = self.revision = 0
@@ -102,6 +112,7 @@ class Engine:
         self.fail_snapshot = False
 
     def update(self, blocks, clear=False):
+        """在测试引擎中应用增量块和可选全量清除。"""
         self.updates.append((set(blocks), clear))
         if clear:
             self.generation += 1
@@ -115,11 +126,13 @@ class Engine:
         return {}
 
     def process(self, max_slabs):
+        """模拟在给定预算内处理分块。"""
         if self.pending:
             self.pending.remove(min(self.pending))
         return {}
 
     def snapshot(self):
+        """返回测试引擎的受控快照供发布断言。"""
         if self.fail_snapshot:
             raise RuntimeError('graph failure')
         return dict(polygons=[dict(vertices=[[0, 0, 0], [1, 0, 0], [0, 1, 0]], yaw_mask=15)],
@@ -127,6 +140,7 @@ class Engine:
 
 
 def make_node(output_json=''):
+    """构造使用轻量引擎和发布者的测试节点。"""
     node = adapter.PaperNode.__new__(adapter.PaperNode)
     node.config = Config()
     node.options = dict(max_inbox_blocks=2, input_timeout_s=3., output_json=output_json,
@@ -153,6 +167,7 @@ def make_node(output_json=''):
 
 
 def mesh(key=0, clear=False, frame='world'):
+    """生成带块编号、坐标系和重置标志的测试 Mesh。"""
     return Message(header=Message(frame_id=frame), clear=clear, block_size_m=1.,
                    block_indices=[Message(x=key, y=0, z=0)],
                    blocks=[Message(vertices=[Message(x=0., y=0., z=0.)], triangles=[0, 0, 0])])
@@ -160,6 +175,7 @@ def mesh(key=0, clear=False, frame='world'):
 
 class AdapterTests(unittest.TestCase):
     def test_coalescing_keeps_latest_and_overflow_latches_until_reset(self):
+        """验证同块更新保留最新内容，溢出异常等待重置解除。"""
         node = make_node()
         one, two = mesh(), mesh()
         node.receive_mesh(one)
@@ -175,6 +191,7 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(node.reset_pending)
 
     def test_frozen_cycle_completes_with_new_input_and_marks_history(self):
+        """验证当前计算批次可完成，并把旧结果标为历史。"""
         node = make_node()
         node.receive_mesh(mesh(0))
         node.tick()
@@ -198,6 +215,7 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(marker.color.g, .85)
 
     def test_stale_map_recolors_without_deleting_and_recovers(self):
+        """验证过期地图重着色而不删除，并能在新输入后恢复。"""
         node = make_node()
         node.tick()
         node.mesh_received = time.monotonic()-20
@@ -211,6 +229,7 @@ class AdapterTests(unittest.TestCase):
         self.assertFalse(node.last_visual_history)
 
     def test_export_complete_revision_even_when_new_updates_are_waiting(self):
+        """验证新输入等待时，导出不会混入未完成的地图代次。"""
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)/'latest.json'
             node = make_node(str(path))
@@ -225,6 +244,7 @@ class AdapterTests(unittest.TestCase):
             self.assertFalse(document['valid'])
 
     def test_reset_clears_display_and_export_immediately(self):
+        """验证重置立即清空显示和历史导出。"""
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)/'latest.json'
             node = make_node(str(path))
@@ -240,6 +260,7 @@ class AdapterTests(unittest.TestCase):
             self.assertFalse(path.exists())
 
     def test_bad_mesh_or_graph_failure_latches_until_full_reset(self):
+        """验证坏 Mesh 或构图失败后需要完整重置才能恢复。"""
         node = make_node()
         node.engine.fail_snapshot = True
         node.tick()
@@ -253,6 +274,7 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(node.compute_error, '')
 
     def test_portable_json_and_polygon_fill(self):
+        """验证导出可用标准 JSON，并能生成填充多边形标记。"""
         value = adapter.json_value({'ceiling': float('inf'), 'mask': np.uint64(15),
                                     'vertices': np.array([[1, 2, 3]])})
         self.assertEqual(json.loads(json.dumps(value, allow_nan=False))['ceiling'], None)
@@ -260,6 +282,7 @@ class AdapterTests(unittest.TestCase):
                                                        [1, 1, 0], [0, 1, 0]])), 6)
 
     def test_empty_triangle_classes_delete_previous_geometry_without_rviz_error(self):
+        """验证没有三角面的新类别会清除旧图形且不引起 RViz 错误。"""
         n = make_node()
         filled = n.render_geometry(n.engine.snapshot())
         green = next(m for m in filled.markers if m.ns == 'all_yaw')

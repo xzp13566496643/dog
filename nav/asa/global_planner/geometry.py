@@ -1,4 +1,7 @@
-"""Shared geometry loading and checked continuous motion for global queries."""
+"""读取全局规划的网格产物，并把路径段送到原生后端做机身扫掠检查。
+
+Shared geometry loading and checked continuous motion for global queries.
+"""
 import math
 from pathlib import Path
 import sys
@@ -12,6 +15,7 @@ from pose_graph import validate
 
 
 def read_mesh(path):
+    """从 NPZ 读出块索引、顶点、三角面和记录轨迹。缺少轨迹时返回空数组。"""
     with np.load(path, allow_pickle=False) as data:
         blocks = {tuple(map(int, key)): (data['v' + str(i)], data['t' + str(i)])
                   for i, key in enumerate(data['keys'])}
@@ -20,6 +24,7 @@ def read_mesh(path):
 
 
 def wrap(angle):
+    """把角度归约到一圈内，用于计算跨正负半圈的短角差。"""
     return math.remainder(float(angle), 2 * math.pi)
 
 
@@ -30,12 +35,14 @@ class MotionChecker:
     support/obstacle neighbourhood. Floor heights and distinct levels are kept.
     """
     def __init__(self, blocks, config):
+        """保存机身配置，并把静态网格载入原生运动校验索引。"""
         self.config = config
         self.mesh = NativeMesh()
         self.mesh.update_blocks(blocks, config)
         self.calls = 0
 
     def motions(self, pairs):
+        """将各起终位姿按平移和旋转步长细分，返回每条原始运动段是否都通过检查。"""
         if not pairs:
             return np.zeros(0, dtype=bool)
         segments, owner = [], []
@@ -58,4 +65,5 @@ class MotionChecker:
         return good
 
     def motion(self, a, b):
+        """检查单条起终位姿之间的扫掠运动。"""
         return bool(self.motions([(a, b)])[0])

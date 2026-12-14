@@ -1,4 +1,6 @@
-"""Soft clearance from the boundary of the height-preserving feasible field.
+"""根据可通行区域的边界和朝向余量计算软代价，影响选路偏好，不代替碰撞或支撑检查。
+
+Soft clearance from the boundary of the height-preserving feasible field.
 
 Distances are to the *robot-center* region, not measured rail/body distances.
 Adjacent treads are connected by max_step; stacked floors stay separate.
@@ -11,6 +13,7 @@ from scipy.spatial import cKDTree
 
 class ClearancePreference:
     def __init__(self, polygons, config, preferred=.45, weight=6., field_path=None, region_weight=4.):
+        """根据带高度的通行格提取外露边界。若提供通行场，同时建立绿区与受限区域的代价索引。"""
         self.preferred = float(preferred)
         self.weight = float(weight)
         if not np.isfinite([self.preferred, self.weight]).all() or self.preferred <= 0 or self.weight < 0:
@@ -50,10 +53,12 @@ class ClearancePreference:
             if len(cells):self.region_tree = cKDTree(self.region_points)
 
     def distances(self, points):
+        """计算查询点到同一三维通行场最近边界样本的距离。"""
         points = np.asarray(points)
         return self.tree.query(points)[0] if self.tree is not None else np.full(points.shape[:-1], np.inf)
 
     def penalty(self, points, gradient=False):
+        """根据边界距离计算靠边惩罚，可同时返回对位置的梯度。"""
         points = np.asarray(points)
         if self.tree is None or self.weight == 0:
             return (np.zeros(len(points)), np.zeros_like(points)) if gradient else np.zeros(len(points))
@@ -66,7 +71,9 @@ class ClearancePreference:
         return value, -2.*deficit[:, None]/self.preferred*direction
 
     def region_penalty(self, points, gradient=False):
-        """Smooth preference for green cells, retaining narrow colored passages.
+        """在通行场的局部邻域插值受限区域代价，可同时返回梯度。
+
+        Smooth preference for green cells, retaining narrow colored passages.
 
         Interpolation is local in 3D; overlapping floors are never flattened.
         It does not certify a heading or add a collision/footprint constraint.
@@ -86,7 +93,10 @@ class ClearancePreference:
         return value, np.sum((w*(risk-value[:, None]))[:,:,None]*direction, axis=1)
 
     def edge_factors(self, a, b):
-        """Length integral at <=10 cm spacing, including in-place rotations."""
+        """沿每条候选边采样，返回用于加权边长的倍率。
+
+        Length integral at <=10 cm spacing, including in-place rotations.
+        """
         a, b = np.asarray(a), np.asarray(b)
         result = np.empty(len(a))
         count = np.maximum(1, np.ceil(np.linalg.norm(b-a, axis=1)/.1).astype(int))
@@ -100,7 +110,10 @@ class ClearancePreference:
         return result
 
     def objective(self, points):
-        """Weighted string length and analytic gradient in XYZ."""
+        """返回考虑净空偏好的折线路径代价及其对各路径点的梯度。
+
+        Weighted string length and analytic gradient in XYZ.
+        """
         points = np.asarray(points)
         a, b = points[:-1], points[1:]
         diff = b-a
@@ -125,6 +138,7 @@ class ClearancePreference:
         return float(np.dot(length, factor)), grad
 
     def describe(self, poses):
+        """沿最终路径统计边界余量和区域偏好，供诊断展示。"""
         p = np.asarray(poses)[:, :3]
         distances = []
         for a, b in zip(p, p[1:]):

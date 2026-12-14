@@ -90,6 +90,7 @@ class LaserMapping {
     NavState GetIMUState() const;
 
     CloudPtr GetScanUndist() const { return scan_undistort_; }
+    double GetScanBeginTime() const { return measures_.lidar_begin_time_; }
 
     /// 获取最新的点云
     CloudPtr GetRecentCloud();

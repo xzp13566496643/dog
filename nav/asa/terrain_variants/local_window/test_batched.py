@@ -1,4 +1,7 @@
-"""Batch-wide invalidation and physical geometry regressions."""
+"""对照批量原生分类和参考实现，验证更新、删除与几何异常的一致性。
+
+Batch-wide invalidation and physical geometry regressions.
+"""
 import importlib.util
 from pathlib import Path
 import sys
@@ -12,10 +15,12 @@ spec=importlib.util.spec_from_file_location('unbatched_reference',Path(__file__)
 reference=importlib.util.module_from_spec(spec);sys.modules[spec.name]=reference;spec.loader.exec_module(reference)
 
 def masks(engine):
+    """汇总引擎结果为可比较的网格朝向掩码。"""
     return {(s.ix,s.iy,s.iz):int(m) for r in engine.results.values() for s,m in zip(r.spans,r.masks)}
 
 class BatchTests(unittest.TestCase):
     def compare(self,config,updates):
+        """对同一批更新分别运行原生和参考分类并比较结果。"""
         batched=Engine(config,native_mesh=True);old=reference.Engine(config,native_mesh=True)
         for update in updates:
             batched.update(update);old.update(update)
@@ -26,6 +31,7 @@ class BatchTests(unittest.TestCase):
         return batched
 
     def test_multilayer_delete_and_replacement(self):
+        """验证不同楼层网格块删除和替换后的分类一致。"""
         c=Config()
         self.compare(c,[{(0,0,0):combine(plane(-3,-2,3,2),plane(-2,-2,2,2,.7,downward=True)),
                          (0,0,1):plane(-3,-2,3,2,1.5)},
@@ -33,6 +39,7 @@ class BatchTests(unittest.TestCase):
                         {(0,0,0):plane(-2,-2,2,2)}])
 
     def test_stairs_pass_but_missing_tread_does_not_get_filled(self):
+        """验证正常踏面连通，但不会补齐不存在的踏面。"""
         c=Config(max_step=.20,max_slope_deg=35.)
         stairs={(i,0,0):plane(i*.3,-1.2,(i+1)*.3,1.2,i*.16) for i in range(18)}
         stairs[(-1,0,0)]=plane(-2,-1.2,0,1.2)
@@ -45,6 +52,7 @@ class BatchTests(unittest.TestCase):
         self.assertFalse(any(m for (ix,iy,iz),m in masks(e).items() if ix==28 and iy==0))
 
     def test_native_parallel_matches_reference_on_random_hazards(self):
+        """用随机障碍对比原生并行结果与参考结果。"""
         test_native_nav.NativeNavigationTests().test_random_holes_bad_slope_low_roof_and_steps()
 
 if __name__=='__main__':unittest.main()

@@ -1,3 +1,4 @@
+# 上游独立 ASA 查看器配置。消费通行图和路线标记，不是 dog_v1 默认导航的 RViz 配置。
 Panels:
   - Class: rviz_common/Displays
     Name: Displays

@@ -1,3 +1,4 @@
+# 把 ASA 原生 A* 与网格几何编成共享库，并安装 Python 实现、配置和许可证。
 cmake_minimum_required(VERSION 3.16)
 project(m20_asa LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)

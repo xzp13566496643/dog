@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Exercise the deployed point-goal interface; requires a running ROS viewer."""
+"""独立的 ROS 集成测试工具，向运行中的 ASA 节点发布目标并检查路径和状态响应。
+
+Exercise the deployed point-goal interface; requires a running ROS viewer.
+"""
 import argparse
 import json
 import time
@@ -12,6 +15,7 @@ from std_msgs.msg import String
 
 
 def main():
+    """启动测试节点，订阅规划反馈并依次验证目标查询。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--goal', type=float, nargs=3, required=True)
     args = parser.parse_args()
@@ -25,6 +29,7 @@ def main():
     pub = node.create_publisher(PointStamped, '/clicked_point', 10)
 
     def wait(condition, timeout=130.):
+        """在限定时间内处理 ROS 回调，直到指定检查条件成立。"""
         until = time.monotonic()+timeout
         while not condition() and time.monotonic()<until:
             rclpy.spin_once(node, timeout_sec=.1)
@@ -32,6 +37,7 @@ def main():
             raise AssertionError('ROS response timed out: '+str(state[-1:] or 'no status'))
 
     def query(xyz, expected):
+        """向规划节点提交测试目标并核对预期状态和路径。"""
         generation = state[-1]['generation']
         paths.clear()
         msg = PointStamped()

@@ -217,6 +217,29 @@ shutdown. Its rows are `timestamp x y z qx qy qz qw` for valid map matches.
 Online pose output uses `/lightning/pose`, with `map` → `base_link` TF.
 `/initialpose` accepts a map-frame pose guess; the estimator stays 3D afterward.
 
+The online `lightning/relocalize` service submits the same map-frame pose guess
+and returns a process-local request ID, not a positioning result. A latest-only
+slot retains the request outside the evictable sensor queue. The ordered worker
+applies it before matching a processed scan whose start stamp is newer than the
+last scan received at submission. The `lightning/get_localization_status` service
+reports the request and scan-to-map tracking separately. A saved-map functional
+point may restore tracking without accepting the requested initial pose. In
+that case the request is reported failed and tracking may still be good. Without
+an accepted initialization, the request remains pending while the estimator
+retries. Query callers can impose their own timeout. Match freshness is reported
+as a monotonic host-clock age, independent of the scan's acquisition timestamp.
+
+The read-only `lightning/get_pose` service returns the same fused map-to-base
+pose used by `lightning/pose`, with Euler angles in radians and an atomic view
+of the relocation state. An output older in sensor time than the latest
+accepted match cannot qualify. An active reset, unavailable match/pose, or an
+age above `pose_query_max_age_sec` (default one host second) returns no valid
+pose. The query does not alter estimator tracking or TF publication. On valid
+responses, it clamps `(ndt_score - 1) / 2` to `[0, 1]` as a quality scale, not
+a calibrated accuracy probability. `get_localization_status` still returns its
+original unscaled score. A stationary retained match can support a valid query
+while its pose and sensor processing are fresh, without implying a new NDT solve.
+
 ### 4.1 Optional global initialization
 
 `--global_init` selects place recognition before ordinary localization. Mapping

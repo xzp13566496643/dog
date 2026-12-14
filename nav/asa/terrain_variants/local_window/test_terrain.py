@@ -1,3 +1,5 @@
+"""测试保守地形几何、旧版深度净空证明和增量栅格实现。"""
+
 import math
 import unittest
 from dataclasses import replace
@@ -8,6 +10,7 @@ from terrain import (Config, Terrain, Surface, rasterize, footprint_masks, evalu
 
 
 def plane(x0, x1, y0, y1, z, upward=True):
+    """生成指定范围、高度和正反法向的平面三角网格。"""
     v = np.array([[x0,y0,z], [x1,y0,z], [x1,y1,z], [x0,y1,z]])
     ids = [[0,1,2], [0,2,3]] if upward else [[2,1,0], [3,2,0]]
     return v, np.array(ids)
@@ -15,10 +18,12 @@ def plane(x0, x1, y0, y1, z, upward=True):
 
 class TerrainTests(unittest.TestCase):
     def setUp(self):
+        """初始化测试使用的地形配置和缓存。"""
         self.cfg = Config(side_margin=0, yaw_bins=8)
         self.masks = footprint_masks(self.cfg)
 
     def test_two_floors_and_overhang_clearance(self):
+        """验证双层地面与突出物下方的净空。"""
         terrain = Terrain(self.cfg)
         for key, height, up in ((0,0,True),(1,.8,False),(2,1.8,True)):
             terrain.replace_block(key, rasterize(*plane(0,.3,0,.3,height,up), self.cfg))
@@ -32,6 +37,7 @@ class TerrainTests(unittest.TestCase):
         self.assertTrue(math.isinf(spans[1].ceiling))
 
     def test_duplicate_faces_do_not_fill_hole(self):
+        """验证重复三角面不会把孔洞填满。"""
         terrain = Terrain(self.cfg)
         records = rasterize(*plane(.0,.045,.0,.1,0), self.cfg)
         for i in range(4):
@@ -40,6 +46,7 @@ class TerrainTests(unittest.TestCase):
         self.assertFalse(terrain.columns[(0,0)][0].covered)
 
     def test_remove_block_removes_support(self):
+        """验证删除网格块会移除它提供的支撑。"""
         terrain = Terrain(self.cfg)
         terrain.replace_block(0, rasterize(*plane(0,.2,0,.2,0), self.cfg))
         terrain.rebuild()
@@ -49,22 +56,26 @@ class TerrainTests(unittest.TestCase):
         self.assertFalse(terrain.columns)
 
     def test_steep_or_downward_faces_are_not_support(self):
+        """验证陡面和朝下的面不会成为支撑。"""
         terrain = Terrain(self.cfg)
         terrain.replace_block(0, rasterize(*plane(0,.2,0,.2,0,False), self.cfg))
         terrain.rebuild()
         self.assertFalse(terrain.columns)
 
     def floor(self, hole=None, low_ceiling=None):
+        """构造可带孔洞或低顶棚的测试地面。"""
         return [Surface(x,y,0, .7 if (x,y)==low_ceiling else math.inf, True)
                 for x in range(-9,10) for y in range(-9,10) if (x,y)!=hole]
 
     def test_full_mask_detects_hole_missed_by_nine_points(self):
+        """验证完整足迹可以检测少数固定采样点漏过的孔洞。"""
         surfaces = self.floor(hole=(1,1))
         geometric, _ = evaluate(surfaces, self.cfg, self.masks, np.full(len(surfaces), 2.))
         center = next(i for i,s in enumerate(surfaces) if (s.ix,s.iy)==(0,0))
         self.assertEqual(int(geometric[center]), 0)
 
     def test_low_ceiling_anywhere_under_footprint_blocks(self):
+        """验证足迹任一处顶棚过低都会阻挡。"""
         surfaces = self.floor(low_ceiling=(1,1))
         geometric, verified = evaluate(surfaces, self.cfg, self.masks, np.full(len(surfaces), 2.))
         center = next(i for i,s in enumerate(surfaces) if (s.ix,s.iy)==(0,0))
@@ -72,12 +83,14 @@ class TerrainTests(unittest.TestCase):
         self.assertEqual(int(verified[center]), 0)
 
     def test_unseen_ceiling_is_unknown_not_free(self):
+        """验证未观测到的顶棚不能被标记为已知自由空间。"""
         surfaces = self.floor()
         geometry, verified = evaluate(surfaces, self.cfg, self.masks, np.zeros(len(surfaces)))
         self.assertTrue(np.any(geometry))
         self.assertFalse(np.any(verified))
 
     def test_mesh_safe_display_does_not_require_depth_clearance(self):
+        """验证网格通行显示不要求额外的深度净空证据。"""
         surfaces=self.floor()
         geometry,verified=evaluate(surfaces,self.cfg,self.masks,np.zeros(len(surfaces)))
         center=next(i for i,s in enumerate(surfaces) if (s.ix,s.iy)==(0,0))
@@ -85,6 +98,7 @@ class TerrainTests(unittest.TestCase):
         self.assertEqual(geometry_display_state(geometry[center],0,self.cfg.yaw_bins),0)
 
     def test_mesh_display_distinguishes_yaw_unknown_and_stale(self):
+        """验证显示状态区分受限朝向、未知和陈旧结果。"""
         full=(1<<self.cfg.yaw_bins)-1
         self.assertEqual(geometry_display_state(full,0,self.cfg.yaw_bins),0)
         self.assertEqual(geometry_display_state(1,full-1,self.cfg.yaw_bins),1)
@@ -93,6 +107,7 @@ class TerrainTests(unittest.TestCase):
         self.assertEqual(geometry_display_state(full,0,self.cfg.yaw_bins,False),4)
 
     def test_native_yaw_checks_match_reference_for_layers_holes_and_ceilings(self):
+        """验证原生与参考在楼层、孔洞和顶棚场景上的朝向一致性。"""
         rng=np.random.default_rng(272)
         for seed in range(4):
             cfg=replace(self.cfg,yaw_bins=40)
@@ -114,6 +129,7 @@ class TerrainTests(unittest.TestCase):
             np.testing.assert_array_equal(diagnostics_a['unknown_support'],diagnostics_b['unknown_support'])
 
     def test_map_history_retains_distant_cells_until_delete_or_reset(self):
+        """验证历史保留远处格子，直到有明确删除或重置。"""
         terrain=Terrain(self.cfg)
         terrain.replace_block(0,rasterize(*plane(20,20.2,0,.2,0),self.cfg))
         terrain.rebuild()
@@ -124,12 +140,14 @@ class TerrainTests(unittest.TestCase):
         self.assertFalse(terrain.local_surfaces(0,0,math.inf))
 
     def test_flat_complete_observed_floor_passes(self):
+        """验证有完整观测证据的平地可通过。"""
         surfaces = self.floor()
         _, verified = evaluate(surfaces, self.cfg, self.masks, np.full(len(surfaces), 2.))
         center = next(i for i,s in enumerate(surfaces) if (s.ix,s.iy)==(0,0))
         self.assertEqual(int(verified[center]), (1 << self.cfg.yaw_bins)-1)
 
     def test_stair_and_overlapping_floor_do_not_bridge(self):
+        """验证相邻台阶和叠层地面之间不会产生无根据的桥接。"""
         surfaces = [Surface(x,y,0 if x<=0 else .2, math.inf, True)
                     for x in range(-9,10) for y in range(-9,10)]
         surfaces += [Surface(x,y,2,math.inf,True) for x in range(-9,10) for y in range(-9,10)]
@@ -140,6 +158,7 @@ class TerrainTests(unittest.TestCase):
         self.assertNotEqual(int(geometry[upper]),0)
 
     def test_narrow_corridor_is_yaw_dependent(self):
+        """验证窄走廊通行依赖机器人朝向。"""
         cfg = replace(self.cfg, yaw_bins=40)
         surfaces = [Surface(x,y,0,math.inf,True) for x in range(-10,11) for y in range(-3,4)]
         geom, _ = evaluate(surfaces, cfg, footprint_masks(cfg), np.full(len(surfaces),2.))
@@ -148,6 +167,7 @@ class TerrainTests(unittest.TestCase):
         self.assertFalse(int(geom[i]) & (1<<10))
 
     def test_continuous_sweep_covers_intermediate_orientations(self):
+        """验证转动检查覆盖两个离散朝向之间的扫掠位置。"""
         cfg = replace(self.cfg, yaw_bins=40)
         mask = set(footprint_masks(cfg)[0][0])
         # Densely sampled perimeter points at angles not used to build the mask.
@@ -159,6 +179,7 @@ class TerrainTests(unittest.TestCase):
                     self.assertIn(tuple(np.floor(q/cfg.resolution+.5).astype(int)),mask)
 
     def test_depth_requires_whole_voxel_and_valid_pixels(self):
+        """验证深度必须覆盖完整的体素投影且相关像素有效。"""
         keys = np.array([[0,0,20],[0,0,50]])
         depth = np.full((100,100),2.,dtype=np.float32)
         intrinsic = (50,50,50,50)
@@ -168,6 +189,7 @@ class TerrainTests(unittest.TestCase):
         self.assertFalse(certify_free(keys[:1],depth,intrinsic,np.eye(4),self.cfg)[0])
 
     def test_depth_window_ignores_pixels_outside_exact_projection(self):
+        """验证投影范围外的深度像素不会影响该体素的证据。"""
         keys=np.array([[0,0,20]])
         depth=np.full((100,100),2.,dtype=np.float32)
         depth[49,49]=0  # Outside [50..55] x [50..55], inside old square bucket.
@@ -176,11 +198,13 @@ class TerrainTests(unittest.TestCase):
         self.assertFalse(certify_free(keys,depth,(50,50,50,50),np.eye(4),self.cfg)[0])
 
     def test_depth_exact_window_at_image_edge(self):
+        """验证投影贴近图像边缘时使用精确的像素窗口。"""
         keys=np.array([[0,0,20]])
         depth=np.full((100,100),2.,dtype=np.float32)
         self.assertTrue(certify_free(keys,depth,(50,50,0,0),np.eye(4),self.cfg)[0])
 
     def test_compiled_rectangles_match_direct_pixel_checks(self):
+        """对比原生矩形净空检查与直接逐像素计算。"""
         from fast_raster import rectangles_clear
         rng=np.random.default_rng(63)
         depth=rng.uniform(0,4,(24,31)).astype(np.float32)
@@ -199,6 +223,7 @@ class TerrainTests(unittest.TestCase):
         self.assertEqual(rectangles_clear(depth,lo,hi,thresholds).tolist(),expected)
 
     def test_batched_rebuild_matches_scalar_on_mixed_terrain_and_updates(self):
+        """验证混合地形和增量修改中，批量与逐格重建一致。"""
         from fast_raster import rasterize as fast
         rng=np.random.default_rng(147)
         batch,scalar=Terrain(self.cfg),Terrain(self.cfg)
@@ -216,6 +241,7 @@ class TerrainTests(unittest.TestCase):
             self.assertEqual(batch.columns,scalar.columns)
 
     def test_free_evidence_expires_and_is_contiguous(self):
+        """验证自由空间证据会过期，竖直净空必须连续。"""
         s = [Surface(0,0,0,math.inf,True)]
         keys = required_free_keys(s,self.cfg)
         evidence = {tuple(k):10. for k in keys}
@@ -225,6 +251,7 @@ class TerrainTests(unittest.TestCase):
         self.assertLess(observed_clearance_tops(s,evidence,self.cfg,11,5)[0],.3)
 
     def test_compiled_raster_matches_reference(self):
+        """验证原生栅格化与参考结果一致。"""
         from fast_raster import rasterize as fast
         rng = np.random.default_rng(41)
         cases = [plane(-.2,.2,-.2,.2,0), plane(0,.1,0,.1,.5,False)]
@@ -242,11 +269,13 @@ class TerrainTests(unittest.TestCase):
                         self.assertAlmostEqual(a[2].symmetric_difference(b[2]).area,0,places=10)
 
     def test_compiled_raster_rejects_invalid_indices(self):
+        """验证原生栅格化拒绝越界索引。"""
         from fast_raster import rasterize as fast
         with self.assertRaises(ValueError):
             fast([[0,0,0]],[[0,0,5]],self.cfg)
 
     def test_batched_raster_preserves_block_ownership_and_deletion(self):
+        """验证批量栅格化保留块归属并正确删除结果。"""
         from fast_raster import rasterize as fast, rasterize_blocks
         blocks={0:plane(-.2,.2,-.2,.2,0.),1:plane(-.1,.1,-.1,.1,1.),
                 2:(np.empty((0,3)),np.empty((0,3),dtype=int))}
@@ -262,11 +291,13 @@ class TerrainTests(unittest.TestCase):
         self.assertTrue(all(s.z<.1 for spans in a.columns.values() for s in spans))
 
     def test_batched_raster_rejects_cross_block_indices(self):
+        """验证批处理拒绝把块内三角面索引错误跨到另一块。"""
         from fast_raster import rasterize_blocks
         with self.assertRaises(ValueError):
             rasterize_blocks({0:([[0,0,0]],[[0,1,2]]),1:plane(0,1,0,1,0)},self.cfg)
 
     def test_only_bounded_small_support_cracks_are_tolerated(self):
+        """验证只容许有明确上限的小支撑裂隙。"""
         for gap, expected in ((.004, True), (.012, False)):
             terrain = Terrain(self.cfg)
             terrain.replace_block(0, rasterize(*plane(0,.05-gap/2,0,.1,0),self.cfg))
@@ -275,6 +306,7 @@ class TerrainTests(unittest.TestCase):
             self.assertEqual(terrain.columns[(0,0)][0].covered, expected)
 
     def corrugated_cell(self, amplitude):
+        """生成指定振幅的起伏测试格，检查支撑面拟合和粗糙度。"""
         vertices, ids = [], []
         for i in range(10):
             x0,x1 = i*.01,(i+1)*.01
@@ -285,6 +317,7 @@ class TerrainTests(unittest.TestCase):
         return vertices, ids
 
     def test_noisy_facets_fit_flat_but_rough_surface_does_not(self):
+        """验证带小噪声的平面可被接受，真实粗糙面仍被拒绝。"""
         for amplitude, expected in ((.005,True),(.03,False)):
             terrain = Terrain(self.cfg)
             terrain.replace_block(0,rasterize(*self.corrugated_cell(amplitude),self.cfg))
@@ -292,6 +325,7 @@ class TerrainTests(unittest.TestCase):
             self.assertEqual(any(s.covered for s in terrain.columns.get((0,0),[])),expected)
 
     def test_cell_plane_fit_does_not_allow_steep_ramp(self):
+        """验证格内平面拟合不会把陡坡误改成通行平面。"""
         for angle,expected in ((10,True),(25,False)):
             v,ids=plane(0,.1,0,.1,0.)
             v[:,2]=v[:,0]*math.tan(math.radians(angle))
@@ -301,6 +335,7 @@ class TerrainTests(unittest.TestCase):
             self.assertEqual(terrain.columns[(0,0)][0].covered,expected)
 
     def test_step_inside_one_cell_is_not_smoothed_away(self):
+        """验证同一栅格中的台阶不能被拟合抹平。"""
         terrain=Terrain(self.cfg)
         terrain.replace_block(0,rasterize(*plane(0,.05,0,.1,0),self.cfg))
         terrain.replace_block(1,rasterize(*plane(.05,.1,0,.1,.04),self.cfg))
@@ -308,6 +343,7 @@ class TerrainTests(unittest.TestCase):
         self.assertFalse(any(s.covered for s in terrain.columns[(0,0)]))
 
     def test_mesh_refresh_keeps_free_evidence_and_obstacle_invalidates(self):
+        """验证网格刷新会保留可用自由证据，有新障碍时及时撤销。"""
         terrain=Terrain(self.cfg)
         terrain.replace_block(0,rasterize(*plane(0,.1,0,.1,0),self.cfg))
         terrain.rebuild()
@@ -320,6 +356,7 @@ class TerrainTests(unittest.TestCase):
         self.assertIn((4,4,10),retained)
 
     def test_unknown_support_diagnostic_differs_from_low_ceiling(self):
+        """验证未知支撑与低顶棚有不同诊断结果。"""
         for surfaces,unknown in ((self.floor(hole=(1,1)),True),
                                  (self.floor(low_ceiling=(1,1)),False)):
             diagnostics={}

@@ -1,3 +1,5 @@
+"""测试格子到凸多边形的精确覆盖、朝向一致性与通道图连通性。"""
+
 import math
 import unittest
 from dataclasses import dataclass
@@ -20,10 +22,12 @@ class Span:
 
 
 def geometry(polygons):
+    """从多边形文档恢复对应的几何对象，用于覆盖比较。"""
     return unary_union([Polygon([(v[0], v[1]) for v in p['vertices']]) for p in polygons])
 
 
 def reachable(graph, start):
+    """从给定起点遍历多边形图得到可达节点集合。"""
     edges = {}
     for e in graph['edges']:
         edges.setdefault(e['source'], []).append(e['target'])
@@ -39,10 +43,12 @@ def reachable(graph, start):
 
 class PolygonTest(unittest.TestCase):
     def build(self, spans, masks=None, distances=None, tile=(0, 0, 0)):
+        """用指定地面、掩码和距离构建供测试比较的多边形。"""
         return build_polygons(spans, [15] * len(spans) if masks is None else masks,
                               [1] * len(spans) if distances is None else distances, 1.0, tile)
 
     def test_flat_floor_merges_exactly_and_ids_stable(self):
+        """验证平地被精确覆盖，重复构建的多边形 ID 保持稳定。"""
         spans = [Span(x, y) for x in range(4) for y in range(3)]
         polygons = self.build(spans)
         self.assertEqual(len(polygons), 1)
@@ -54,12 +60,14 @@ class PolygonTest(unittest.TestCase):
         self.assertEqual(len(reachable(graph, graph['nodes'][0]['id'])), 4)
 
     def test_unbounded_distance_plateau_is_one_region(self):
+        """验证边界距离无穷的平坦平台只生成一个区域。"""
         spans = [Span(x, y) for x in range(4) for y in range(3)]
         polygons = self.build(spans, distances=[math.inf] * len(spans))
         self.assertEqual(len(polygons), 1)
         self.assertAlmostEqual(geometry(polygons).area, 12)
 
     def test_yaw_angles_match_centered_footprint_channels(self):
+        """验证图中朝向与离散足迹朝向中心一致。"""
         polygons = self.build([Span(0, 0)])
         graph = build_graph(polygons, 4, .03, 1)
         angles = {node['yaw']: node['yaw_rad'] for node in graph['nodes']}
@@ -67,6 +75,7 @@ class PolygonTest(unittest.TestCase):
             self.assertAlmostEqual(angles[yaw], yaw * math.pi / 2)
 
     def test_hole_is_never_filled_by_merge_or_graph(self):
+        """验证合并及建图都不会把真实孔洞填平。"""
         spans = [Span(x, y) for x in range(5) for y in range(5) if (x, y) != (2, 2)]
         polygons = self.build(spans)
         geom = geometry(polygons)
@@ -85,6 +94,7 @@ class PolygonTest(unittest.TestCase):
                 self.assertTrue(geom.buffer(1e-10).covers(LineString([a[:2], b[:2]])))
 
     def test_diagonal_touch_does_not_connect(self):
+        """验证只在对角点接触的格子不会形成通道。"""
         polygons = self.build([Span(0, 0), Span(1, 1)])
         self.assertEqual(len(polygons), 2)
         graph = build_graph(polygons, 4, .03, 1)
@@ -92,6 +102,7 @@ class PolygonTest(unittest.TestCase):
         self.assertFalse(any(e['kind'] == 'translation' for e in graph['edges']))
 
     def test_mixed_yaw_only_shared_channel_connects(self):
+        """验证不同朝向的区域只允许共享朝向穿越。"""
         polygons = self.build([Span(0, 0), Span(1, 0)], [3, 6])
         self.assertEqual(len(polygons), 2)
         graph = build_graph(polygons, 4, .03, 1)
@@ -100,18 +111,21 @@ class PolygonTest(unittest.TestCase):
         self.assertEqual(len(reachable(graph, graph['nodes'][0]['id'])), len(graph['nodes']))
 
     def test_no_rotation_across_missing_channel(self):
+        """验证缺失中间朝向槽时不能直接原地转过去。"""
         polygons = self.build([Span(0, 0)], [5])
         graph = build_graph(polygons, 4, .03, 1)
         self.assertEqual(len(graph['nodes']), 2)
         self.assertFalse(graph['edges'])
 
     def test_multilevel_floors_remain_separate(self):
+        """验证上下重叠的楼层仍被分开。"""
         polygons = self.build([Span(0, 0), Span(0, 0, 20, 2.0)])
         self.assertEqual(len(polygons), 2)
         graph = build_graph(polygons, 4, .03, 1)
         self.assertEqual(len(reachable(graph, graph['nodes'][0]['id'])), 4)
 
     def test_tile_seam_and_vertical_step(self):
+        """验证跨分块接缝和允许高度的台阶连接。"""
         left = self.build([Span(0, 0)], tile=(0, 0, 0))
         right = self.build([Span(1, 0, 1, .02)], tile=(1, 0, 0))
         graph = build_graph(left + right, 4, .03, 1)
@@ -120,12 +134,14 @@ class PolygonTest(unittest.TestCase):
         self.assertFalse(any(n['kind'] == 'portal' for n in rejected['nodes']))
 
     def test_shared_clearance_must_fit_at_higher_floor(self):
+        """验证共同净空以较高的地面作为下界。"""
         left = self.build([Span(0, 0, 0, 0, 1.01)], tile=(0, 0, 0))
         right = self.build([Span(1, 0, 1, .02, 2)], tile=(1, 0, 0))
         graph = build_graph(left + right, 4, .03, 1)
         self.assertFalse(any(n['kind'] == 'portal' for n in graph['nodes']))
 
     def test_distance_maxima_create_connected_basins(self):
+        """验证分水岭在距离局部极大值周围生成连通区域。"""
         spans = [Span(x, 0) for x in range(7)]
         polygons = self.build(spans, distances=[1, 3, 2, 1, 2, 3, 1])
         self.assertEqual(len({p['region'] for p in polygons}), 2)
@@ -134,10 +150,12 @@ class PolygonTest(unittest.TestCase):
         self.assertEqual(len(reachable(graph, graph['nodes'][0]['id'])), len(graph['nodes']))
 
     def test_nonwalkable_and_zero_mask_omitted(self):
+        """验证不可通行状态和零掩码不进入导航网格。"""
         polygons = self.build([Span(0, 0), Span(1, 0), Span(2, 0, walkable=False)], [15, 0, 15])
         self.assertAlmostEqual(geometry(polygons).area, 1)
 
     def test_metric_grid_negative_coordinates_and_seams(self):
+        """验证负坐标和分块接缝上的米制几何。"""
         left = build_polygons([Span(-1, -2, -3, -.03)], [15], [1], .1, (-1, -1, -1))
         right = build_polygons([Span(0, -2, -1, -.01)], [15], [1], .1, (0, -1, -1))
         self.assertAlmostEqual(geometry(left + right).area, .02)
@@ -145,6 +163,7 @@ class PolygonTest(unittest.TestCase):
         self.assertEqual(len(reachable(graph, graph['nodes'][0]['id'])), len(graph['nodes']))
 
     def test_empty_input_has_empty_graph(self):
+        """验证空输入得到空导航图。"""
         polygons = self.build([])
         self.assertEqual(polygons, [])
         graph = build_graph(polygons, 4, .03, 1)
@@ -152,6 +171,7 @@ class PolygonTest(unittest.TestCase):
         self.assertFalse(graph['edges'])
 
     def test_random_masks_exactly_preserve_cells(self):
+        """使用随机朝向掩码验证导航多边形精确保留对应格子。"""
         rng = np.random.default_rng(734)
         for _ in range(6):
             cells = [(x, y) for x in range(7) for y in range(7) if rng.random() > .25]

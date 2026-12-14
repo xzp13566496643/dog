@@ -501,6 +501,7 @@ void LidarLoc::Align(const CloudPtr& input, double scan_end_time) {
             if (InitWithFP(input, initial_pose_)) {
                 LOG(INFO) << "init with external pose: " << initial_pose_.translation().transpose();
                 initial_pose_set_ = false;
+                ++external_init_success_count_;
                 return;
             }
         }

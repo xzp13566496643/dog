@@ -21,13 +21,14 @@ base=(
   ros-humble-gazebo-ros-pkgs ros-humble-gazebo-ros2-control ros-humble-ros2-control
   ros-humble-ros2-controllers ros-humble-xacro ros-humble-robot-state-publisher
   ros-humble-rviz2 ros-humble-rviz-common ros-humble-pcl-conversions
+  ros-humble-cv-bridge ros-humble-message-filters
   ros-humble-rosbag2 ros-humble-rosbag2-storage-default-plugins ros-humble-rosidl-default-generators
   ros-humble-rmw-fastrtps-cpp ros-humble-tf2-geometry-msgs ros-humble-tf2-sensor-msgs
   ros-humble-tf2-eigen ros-humble-laser-geometry ros-humble-map-msgs ros-humble-angles
   ros-humble-diagnostic-updater ros-humble-bondcpp ros-humble-geographic-msgs
 )
 if [[ $profile != nav ]]; then
-  base+=(ros-humble-ament-cmake-auto ros-humble-cv-bridge ros-humble-libstatistics-collector
+  base+=(ros-humble-ament-cmake-auto ros-humble-libstatistics-collector
       ros-humble-magic-enum ros-humble-rviz-ogre-vendor
       ros-humble-rosidl-typesupport-introspection-cpp libsqlite3-dev)
 fi

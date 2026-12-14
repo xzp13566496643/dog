@@ -15,6 +15,8 @@ install(PROGRAMS
   scripts/se2_cmd_vel_bridge.py
   scripts/se2_sim_local_planner.py
   scripts/se2_mppi_adapter.py
+  scripts/se2_scan_adapter.py
+  scripts/perception_status.py
   scripts/pcd_to_se2_mesh.py
   scripts/open3d_dense_reconstruction.py
   scripts/start_se2_global_planner.py
@@ -39,6 +41,10 @@ if(BUILD_TESTING)
   add_test(
     NAME test_se2_mppi_adapter
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_se2_mppi_adapter.py
+  )
+  add_test(
+    NAME test_se2_scan_adapter
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test/test_se2_scan_adapter.py
   )
   add_test(
     NAME test_pcd_to_se2_mesh

@@ -1,4 +1,7 @@
-"""One native call for selected roots, preserving the full contextual graph."""
+"""把完整地形上下文和要分类的格子送入原生分类器，返回朝向掩码及物理位姿证据。
+
+One native call for selected roots, preserving the full contextual graph.
+"""
 import ctypes
 from dataclasses import replace
 from terrain import footprint_masks
@@ -25,6 +28,7 @@ LABELS=('walkable','slope','headroom','unknown_boundary',
 
 class Classifier:
     def __init__(self, config, masks, physical_proof=True):
+        """离散化足迹检查数据，并按需要准备不含侧边余量的物理证明后端。"""
         self.config=config
         self.mesh=None
         self.states=None
@@ -49,6 +53,7 @@ class Classifier:
         else:self.physical=None
 
     def __call__(self, spans, roots=None):
+        """将 Span 对象列表转换为原生分类所需数组，再计算可行性。"""
         n=len(spans)
         if not n:return np.zeros(0,dtype=np.uint64),np.zeros(0),[]
         xy=np.asarray([(s.ix,s.iy) for s in spans],dtype=np.int64)
@@ -59,6 +64,7 @@ class Classifier:
         return self.arrays(xy,z,roof,walk,slope,roots)
 
     def from_records(self,records,roots):
+        """将结构化的候选地面记录转换为高度、顶棚和支撑数组后分类。"""
         xy=np.column_stack((records['ix'],records['iy'])).astype(np.int64)
         z=records['hi'].astype(np.float64)*self.config.vertical_resolution
         roof=records['ceiling'].astype(np.float64)*self.config.vertical_resolution
@@ -68,6 +74,7 @@ class Classifier:
         return self.arrays(xy,z,roof,walk,slope,roots)
 
     def arrays(self,xy,z,roof,walk,slope,roots):
+        """执行支撑修正、足迹和物理几何检查，填充朝向掩码、状态和原因。"""
         n=len(z)
         if not n:return np.zeros(0,dtype=np.uint64),np.zeros(0),[]
         roots=(np.arange(n,dtype=np.int64) if roots is None else

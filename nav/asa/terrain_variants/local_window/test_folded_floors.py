@@ -1,4 +1,7 @@
-"""An upstairs boundary must not erase unchanged support downstairs."""
+"""测试楼层相互重叠时，孔洞、净空和边界距离不会串层。
+
+An upstairs boundary must not erase unchanged support downstairs.
+"""
 import math
 import unittest
 from dataclasses import replace
@@ -9,10 +12,12 @@ from terrain import footprint_masks
 
 
 def surface(x,y,z,roof=math.inf):
+    """创建带可选顶棚的候选地面样本。"""
     return Span(x,y,round(z*100),z,roof,True,True)
 
 
 def folded_floors(hole=None):
+    """生成上下楼层局部重叠的场景，可在其中留出孔洞。"""
     lower=[surface(x,y,0.,3.) for x in range(-15,16) for y in range(-15,16)]
     upper=[surface(x,y,3.) for x in range(-15,16) for y in range(-15,16) if (x,y)!=hole]
     # The distant switchback joins the floors without joining their overlapping
@@ -25,10 +30,12 @@ def folded_floors(hole=None):
 
 class FoldedFloorTests(unittest.TestCase):
     def setUp(self):
+        """准备多层地形、机身配置和用于对照的分类器。"""
         self.c=Config(tile_cells=8,max_step=.2,max_slope_deg=40.)
         self.classifier=Classifier(self.c,footprint_masks(self.c))
 
     def test_upstairs_hole_preserves_downstairs_masks_and_distance(self):
+        """验证楼上孔洞不会修改楼下的通行掩码和边界距离。"""
         plain=folded_floors();changed=folded_floors((1,0))
         roots=[i for i,s in enumerate(plain[:961]) if abs(s.ix)<6 and abs(s.iy)<6]
         before=self.classifier(plain,roots);after=self.classifier(changed,roots)
@@ -39,18 +46,21 @@ class FoldedFloorTests(unittest.TestCase):
         self.assertAlmostEqual(after[1][center],1.5)
 
     def test_same_floor_hole_still_rejects(self):
+        """验证同一层真正的地面孔洞仍会挡住足迹。"""
         spans=[s for s in folded_floors() if (s.ix,s.iy,s.z)!=(1,0,0.)]
         root=next(i for i,s in enumerate(spans) if (s.ix,s.iy,s.z)==(0,0,0.))
         masks,distance,_=self.classifier(spans,[root])
         self.assertEqual(int(masks[root]),0);self.assertEqual(distance[root],0.)
 
     def test_low_roof_still_rejects(self):
+        """验证不足的顶棚净空仍被拒绝。"""
         spans=folded_floors((1,0))
         spans=[replace(s,ceiling=.7,walkable=False) if s.z==0 else s for s in spans]
         root=next(i for i,s in enumerate(spans) if (s.ix,s.iy,s.z)==(0,0,0.))
         self.assertEqual(int(self.classifier(spans,[root])[0][root]),0)
 
     def test_flat_distance_matches_euclidean_and_reference_masks(self):
+        """验证平地边界距离和掩码匹配欧氏距离及参考分类。"""
         spans=[surface(x,y,0.) for x in range(-9,10) for y in range(-9,10)]
         got=self.classifier(spans)
         expected=np.array([min(9-abs(s.ix),9-abs(s.iy))*.1 for s in spans])

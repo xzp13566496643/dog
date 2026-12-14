@@ -1,3 +1,5 @@
+// 为网格块和三角面提供原生包围盒查询，并生成增量更新所需的地面记录和脏区域。
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -33,6 +35,7 @@ struct Tree {
   std::vector<SpanRecord> span_cache;
   double span_dz=-1.;
   double raster_resolution=-1.,raster_slope=-2.;
+  // 接收各元素包围盒并创建可查询的 BVH。
   Tree(const double* lo,const double* hi,size_t n,size_t leaf_):boxes(n),order(n),leaf(leaf_) {
     if(!leaf) throw std::runtime_error("leaf size");
     for(size_t i=0;i<n;++i) for(int d=0;d<3;++d) {
@@ -44,6 +47,7 @@ struct Tree {
     nodes.reserve(n*2);
     if(n) build(0,n);
   }
+  // 根据当前元素范围的空间分布递归划分节点。
   int build(size_t begin,size_t end) {
     Node node;node.begin=begin;node.end=end;node.box=boxes[order[begin]];
     std::array<double,3> cl=boxes[order[begin]].lo,ch=cl;
@@ -66,9 +70,11 @@ struct Tree {
     }
     return id;
   }
+  // 判断一个包围盒是否与查询范围相交。
   static bool hit(const Box& b,const double* lo,const double* hi) {
     return b.hi[0]>=lo[0]&&b.lo[0]<=hi[0]&&b.hi[1]>=lo[1]&&b.lo[1]<=hi[1]&&b.hi[2]>=lo[2]&&b.lo[2]<=hi[2];
   }
+  // 遍历相交节点，收集候选编号或在首个命中时结束。
   void query(const double* lo,const double* hi,std::vector<int64_t>& found,size_t& visits,bool first) const {
     std::vector<int> stack;if(!nodes.empty())stack.push_back(0);
     while(!stack.empty()) {
@@ -84,11 +90,11 @@ struct Tree {
   }
 };
 }
-extern "C" void* bvh_create(const double* lo,const double* hi,size_t n,size_t leaf) {
+extern "C" /* 创建供 Python C 接口持有的包围盒树。 */ void* bvh_create(const double* lo,const double* hi,size_t n,size_t leaf) {
   try{return new Tree(lo,hi,n,leaf);}catch(...){return nullptr;}
 }
-extern "C" void bvh_destroy(void* tree){delete static_cast<Tree*>(tree);}
-extern "C" int bvh_query(void* tree,const double* lo,const double* hi,int first,
+extern "C" /* 销毁 C 接口持有的包围盒树。 */ void bvh_destroy(void* tree){delete static_cast<Tree*>(tree);}
+extern "C" /* 查询指定区域并返回已经分配的命中编号数组。 */ int bvh_query(void* tree,const double* lo,const double* hi,int first,
                           int64_t** out,size_t* n,size_t* visits) {
   *out=nullptr;*n=0;*visits=0;
   try {
@@ -102,11 +108,11 @@ extern "C" int bvh_query(void* tree,const double* lo,const double* hi,int first,
     *n=ids.size();return 0;
   } catch(...) {std::free(*out);*out=nullptr;return -1;}
 }
-extern "C" void bvh_free_indices(int64_t* indices){std::free(indices);}
+extern "C" /* 释放查询接口返回的编号数组。 */ void bvh_free_indices(int64_t* indices){std::free(indices);}
 
 // Batch both BVH triangle selection and cached raster assembly to avoid a
 // Python/ctypes transition for every block in each neighboring tile's halo.
-extern "C" int bvh_mesh_spans(size_t count, void* const* trees,
+extern "C" /* 在多块网格的双层索引中选取三角面，生成查询范围内的多层地面记录。 */ int bvh_mesh_spans(size_t count, void* const* trees,
     const double* const* vertices, const int64_t* const* triangles,
     const size_t* nv, const size_t* nt, const double* low, const double* high,
     double resolution, double dz, double slope, double height,
@@ -191,6 +197,7 @@ struct MeshStore {
   bool dirty=true;
   bool local_dirty=false;
   MeshKey dirty_low{},dirty_high{};
+  // 根据现有网格块重新构造上层包围盒索引。
   void rebuild() {
     if(!dirty)return;
     std::vector<double> low,high;ordered.clear();
@@ -204,6 +211,7 @@ struct MeshStore {
     dirty=false;
   }
 };
+// 从变化区域的包围盒计算需要重算的分块，并应用脏窗口限制。
 void affect(const Box& box,const double* border,const double* size,std::set<MeshKey>& dirty,const MeshStore& store) {
   MeshKey first,last;
   size_t volume=1;
@@ -222,16 +230,16 @@ void affect(const Box& box,const double* border,const double* size,std::set<Mesh
     for(int64_t z=first[2];z<=last[2];++z)dirty.insert({x,y,z});
 }
 }
-extern "C" void* mesh_store_create(){try{return new MeshStore;}catch(...){return nullptr;}}
-extern "C" void mesh_store_destroy(void* ptr){delete static_cast<MeshStore*>(ptr);}
-extern "C" void mesh_store_dirty_window(void* ptr,const int64_t* low,const int64_t* high) {
+extern "C" /* 为 Python 接口创建持久化 Mesh 存储。 */ void* mesh_store_create(){try{return new MeshStore;}catch(...){return nullptr;}}
+extern "C" /* 销毁由 Python 接口持有的 Mesh 存储。 */ void mesh_store_destroy(void* ptr){delete static_cast<MeshStore*>(ptr);}
+extern "C" /* 设置或关闭 Mesh 更新的脏分块范围限制。 */ void mesh_store_dirty_window(void* ptr,const int64_t* low,const int64_t* high) {
   auto& s=*static_cast<MeshStore*>(ptr);s.local_dirty=low && high;
   if(s.local_dirty)for(int d=0;d<3;++d){s.dirty_low[d]=low[d];s.dirty_high[d]=high[d];}
 }
-extern "C" void mesh_store_clear(void* ptr){
+extern "C" /* 清空已保存的 Mesh 块及其索引。 */ void mesh_store_clear(void* ptr){
   auto& s=*static_cast<MeshStore*>(ptr);s.blocks.clear();s.ordered.clear();s.top.reset();s.dirty=true;
 }
-extern "C" int mesh_store_update(void* ptr,size_t count,const int64_t* keys,
+extern "C" /* 校验并应用网格块的新增、替换或删除，返回受影响分块。 */ int mesh_store_update(void* ptr,size_t count,const int64_t* keys,
     const double* const* vertices,const int64_t* const* triangles,
     const size_t* nv,const size_t* nt,const double* border,const double* size,int reconfigure,
     int64_t** out,size_t* out_count,size_t* stats) {
@@ -276,7 +284,7 @@ extern "C" int mesh_store_update(void* ptr,size_t count,const int64_t* keys,
     *out_count=dirty.size();stats[2]=store.blocks.size();return 0;
   }catch(...){std::free(*out);*out=nullptr;*out_count=0;return -1;}
 }
-extern "C" int mesh_store_has(void* ptr,const double* low,const double* high) {
+extern "C" /* 判断查询范围是否有网格候选，不生成候选地面数组。 */ int mesh_store_has(void* ptr,const double* low,const double* high) {
   try {
     auto& s=*static_cast<MeshStore*>(ptr);s.rebuild();
     std::vector<int64_t> ids;size_t visits=0;
@@ -285,7 +293,7 @@ extern "C" int mesh_store_has(void* ptr,const double* low,const double* high) {
     return 0;
   }catch(...){return -1;}
 }
-extern "C" int mesh_store_spans(void* ptr,const double* low,const double* high,
+extern "C" /* 从持久化 Mesh 中提取给定范围内的候选地面记录。 */ int mesh_store_spans(void* ptr,const double* low,const double* high,
     double resolution,double dz,double slope,double height,SpanRecord** out,size_t* count,size_t* stats) {
   *out=nullptr;*count=0;
   try {
@@ -306,7 +314,7 @@ extern "C" int mesh_store_spans(void* ptr,const double* low,const double* high,
 
 // Layer connectivity uses exactly the reference's unique, reciprocal neighbor
 // rule. Multiple possible floors remain blocked, even if one looks nearer.
-extern "C" int span_neighbors(size_t n, const int64_t* xy, const double* z,
+extern "C" /* 为同列及相邻列的候选地面生成通行邻接和阻挡原因。 */ int span_neighbors(size_t n, const int64_t* xy, const double* z,
     const double* roof, const uint8_t* walk, const uint8_t* slope,
     double step, double height, int64_t* neighbors, uint8_t* missing,
     int32_t* reasons, int64_t* components) {

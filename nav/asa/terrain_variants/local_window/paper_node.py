@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Read-only ROS adapter for the incremental SE(2) mesh pipeline.
+"""地形分类的 ROS 适配层。接收增量 Mesh 和位姿，发布完成的通行结果和历史显示，不发布运动命令。
+
+Read-only ROS adapter for the incremental SE(2) mesh pipeline.
 
 Mesh reception has a separate executor. Geometry is mutated only by the main
 executor; an inbox coalesces per-block replacements without dropping deltas.
@@ -37,7 +39,10 @@ from paper_pipeline import Config, Engine
 
 
 def json_value(value):
-    """Convert NumPy and unbounded interval values into portable JSON."""
+    """把 NumPy 数值和无穷值转换成可安全写入 JSON 的表示。
+
+    Convert NumPy and unbounded interval values into portable JSON.
+    """
     if isinstance(value, dict):
         return {str(key): json_value(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
@@ -52,7 +57,10 @@ def json_value(value):
 
 
 def polygon_triangles(vertices):
-    """Fan-triangulate one convex polygon, preserving its vertex coordinates."""
+    """把凸多边形展开为适合 Marker 绘制的三角形顶点。
+
+    Fan-triangulate one convex polygon, preserving its vertex coordinates.
+    """
     if len(vertices) < 3:
         return []
     return [vertex for i in range(1, len(vertices) - 1)
@@ -61,6 +69,7 @@ def polygon_triangles(vertices):
 
 class PaperNode(Node):
     def __init__(self):
+        """初始化 ROS 参数、分类器、发布者和独立 Mesh 接收执行器。"""
         super().__init__('se2_terrain_check')
         defaults = Config()
         for field in fields(Config):
@@ -116,6 +125,7 @@ class PaperNode(Node):
         self.io_executor = SingleThreadedExecutor()
         self.io_executor.add_node(self.io_node)
         def spin_io():
+            """运行专用的 Mesh 回调执行器，将接收和主计算分开。"""
             try:
                 self.io_executor.spin()
             except ExternalShutdownException:
@@ -129,15 +139,18 @@ class PaperNode(Node):
                                + str(self.config))
 
     def create_mesh_subscription(self):
+        """建立用于接收增量 Mesh 的订阅。"""
         self.io_node.create_subscription(Mesh, self.options['mesh_topic'], self.receive_mesh, 100)
 
     def create_engine(self):
+        """使用当前参数创建地形处理引擎。"""
         return Engine(self.config)
 
     def parameters_changed(self, parameters):
         # RealtimeNode adds scheduling controls after the base node has
         # installed this callback. They are safe scalar runtime parameters;
         # geometry parameters still require a restart.
+        """校验并应用一批参数变化，使受影响的分类结果重新计算。"""
         for parameter in parameters:
             if parameter.name in ('compute_budget_ms', 'global_period_s'):
                 if (not isinstance(parameter.value, (int, float))
@@ -153,6 +166,7 @@ class PaperNode(Node):
         return SetParametersResult(successful=True)
 
     def receive_odom(self, msg):
+        """接收机体里程计并更新查询位置。"""
         with self.lock:
             if msg.header.frame_id != self.frame:
                 self.frame_rejects += 1
@@ -162,6 +176,7 @@ class PaperNode(Node):
             self.odom_received = time.monotonic()
 
     def receive_mesh(self, msg):
+        """接收 Mesh 增量，将同一块的更新合并进待处理队列。"""
         with self.lock:
             if msg.header.frame_id != self.frame:
                 self.frame_rejects += 1
@@ -196,6 +211,7 @@ class PaperNode(Node):
             self.input_sequence += 1
 
     def empty_markers(self):
+        """构造用于清除旧显示结果的空标记消息。"""
         marker = Marker()
         marker.header.frame_id = self.frame
         marker.header.stamp = self.get_clock().now().to_msg()
@@ -203,6 +219,7 @@ class PaperNode(Node):
         return MarkerArray(markers=[marker])
 
     def clear_outputs_locked(self, reason):
+        """在已有锁保护下清空已发布结果并记录失效原因。"""
         markers = self.empty_markers()
         self.markers_pub.publish(markers)
         self.completed_pub.publish(markers)
@@ -229,6 +246,7 @@ class PaperNode(Node):
                 self.export_error = str(exc)
 
     def tick(self):
+        """推进一次地形计算和发布，控制分块处理预算。"""
         started = time.monotonic()
         with self.lock:
             # Finish a frozen revision before admitting more updates. The I/O
@@ -341,6 +359,7 @@ class PaperNode(Node):
             self.last_log = now
 
     def export_snapshot(self, data, epoch):
+        """为指定地图代次导出完成的快照。"""
         destination = self.options['output_json']
         if not destination:
             return
@@ -368,6 +387,7 @@ class PaperNode(Node):
                     pass
 
     def marker(self, namespace, kind, color, scale):
+        """构造带命名空间、颜色和尺寸的基础地图标记。"""
         result = Marker()
         result.header.frame_id = self.frame
         result.header.stamp = self.get_clock().now().to_msg()
@@ -383,9 +403,11 @@ class PaperNode(Node):
 
     @staticmethod
     def point(vertex, z_offset=0.025):
+        """生成一个带可选高度偏移的 ROS Point。"""
         return Point(x=float(vertex[0]), y=float(vertex[1]), z=float(vertex[2])+z_offset)
 
     def recolor_history(self, markers, historical):
+        """按是否为历史结果调整显示色彩。"""
         colors = {'all_yaw': (.08, .85, .25, .90),
                   'restricted_yaw': (1., .62, .04, .90),
                   'unknown_or_footprint': (.48, .50, .54, .65),
@@ -396,6 +418,7 @@ class PaperNode(Node):
                 marker.color.r, marker.color.g, marker.color.b, marker.color.a = color
 
     def render_geometry(self, document):
+        """把地图文档里的区域和多边形转换成绘图标记。"""
         markers = MarkerArray()
         green = self.marker('all_yaw', Marker.TRIANGLE_LIST, (.08, .85, .25, .90), (1., 1., 1.))
         amber = self.marker('restricted_yaw', Marker.TRIANGLE_LIST, (1., .62, .04, .90), (1., 1., 1.))
@@ -435,6 +458,7 @@ class PaperNode(Node):
         return markers
 
     def publish_intervals(self, epoch):
+        """发布指定代次当前已完成的地面区间数据。"""
         solids = MarkerArray()
         free = MarkerArray()
         for key, result in sorted(self.engine.results.items()):
@@ -480,12 +504,14 @@ class PaperNode(Node):
                 self.free_pub.publish(free)
 
     def shutdown(self):
+        """停止专用接收执行器和后台工作。"""
         self.io_executor.shutdown(timeout_sec=3.0)
         self.io_thread.join(timeout=3.0)
         self.io_node.destroy_node()
 
 
 def main():
+    """初始化 ROS 并运行增量地形分类节点。"""
     rclpy.init()
     node = PaperNode()
     try:

@@ -43,6 +43,7 @@ def generate_launch_description():
         param_rewrites={"global_frame": LaunchConfiguration("map_frame")},
         convert_types=True,
     )
+    scan_config = os.path.join(nav_share, "config", "scan_sim.yaml")
     rviz_config = os.path.join(nav_share, "rviz", "m20_navigation.rviz")
 
     def navigation_actions():
@@ -121,6 +122,46 @@ def generate_launch_description():
                         output="screen",
                     ),
                     GroupAction(
+                        condition=LaunchConfigurationEquals("local_planner_backend", "scan"),
+                        actions=[
+                            Node(
+                                package="scan_planner",
+                                executable="scan_planner_node",
+                                namespace="m20_scan",
+                                parameters=[scan_config, {
+                                    "grid_map.frame_id": LaunchConfiguration("map_frame"),
+                                }],
+                                remappings=[
+                                    ("body_pose", "/nvblox_lio/odom"),
+                                    ("cloud", "/sim/front_lidar/points_filtered"),
+                                    ("grid_map/occupancy", "/m20_nav/local_obstacles"),
+                                    ("planning/local_path", "/m20_nav/local_path"),
+                                ],
+                                output="screen",
+                            ),
+                            Node(
+                                package="scan_planner",
+                                executable="closed_loop_controller",
+                                namespace="m20_scan",
+                                parameters=[scan_config],
+                                remappings=[("body_pose", "/nvblox_lio/odom")],
+                                output="screen",
+                            ),
+                            Node(
+                                package="m20_nav",
+                                executable="perception_status.py",
+                                output="screen",
+                            ),
+                            Node(
+                                package="m20_nav",
+                                executable="se2_scan_adapter.py",
+                                parameters=[{"map_frame": LaunchConfiguration("map_frame"),
+                                             "use_sim_time": True}],
+                                output="screen",
+                            ),
+                        ],
+                    ),
+                    GroupAction(
                         condition=LaunchConfigurationEquals("local_planner_backend", "mppi"),
                         actions=[
                             Node(
@@ -195,7 +236,7 @@ def generate_launch_description():
         DeclareLaunchArgument("start_global_planner", default_value="true"),
         DeclareLaunchArgument("start_local_planner", default_value="true"),
         DeclareLaunchArgument("local_planner_backend", default_value="mppi",
-                              choices=["simple", "mppi"]),
+                              choices=["simple", "mppi", "scan"]),
         DeclareLaunchArgument("local_planner_rate_hz", default_value="20.0",
                               description="Replanning frequency of the simple Gazebo follower"),
         DeclareLaunchArgument("start_nvblox", default_value="false"),

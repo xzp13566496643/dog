@@ -1,4 +1,6 @@
-"""Paper-guided SE(2) pipeline, separate from the legacy support heuristics.
+"""地形分类核心。将 Mesh 转成多层候选地面，计算足迹与朝向可行性，并支持增量分块处理。
+
+Paper-guided SE(2) pipeline, separate from the legacy support heuristics.
 
 Mesh -> two-level BVH -> local quantized spans -> distance/yaw feasibility ->
 watershed/convex regions -> yaw graph. No coverage, plane-fit, crack-fill,
@@ -37,6 +39,7 @@ class Config:
     surface_normal_filter: bool = False
 
     def __post_init__(self):
+        """校验尺寸、朝向数、分辨率与台阶限制之间是否相容。"""
         if not all(math.isfinite(float(v)) for v in asdict(self).values()):
             raise ValueError('Nonfinite configuration')
         if min(self.resolution,self.vertical_resolution,self.length,self.width,self.height,self.sweep_sample_deg)<=0:
@@ -52,15 +55,18 @@ class Config:
 
     @property
     def required_height(self):
+        """返回机体名义高度加顶部余量所需的净空。"""
         return self.height+self.top_margin
 
     @property
     def slab_size(self):
+        """返回一个分块在 X、Y 和 Z 上对应的真实尺寸。"""
         return np.array([self.tile_cells*self.resolution]*2+
                         [self.slab_cells*self.vertical_resolution])
 
     @property
     def border(self):
+        """根据足迹尺寸、台阶和净空计算分块查询需要的扩展范围。"""
         radius=math.hypot(self.length/2+self.side_margin,self.width/2+self.side_margin)
         xy=math.ceil(radius/self.resolution)*self.resolution+2*self.resolution
         # Floors can rise at every neighbor inside the rectangular mask. Include
@@ -93,7 +99,9 @@ class SlabResult:
 
 
 def voxelize_reference(vertices,triangles,config):
-    """Surface voxelization, retaining all faces as occupied height intervals.
+    """用 Python 参考实现把三角面栅格化并保留竖直占用区间。
+
+    Surface voxelization, retaining all faces as occupied height intervals.
 
     The walkable flag comes from upward triangle normal and configured slope,
     as in a Recast heightfield. Face area coverage and fitted planes are absent.
@@ -145,7 +153,10 @@ def voxelize_reference(vertices,triangles,config):
 
 
 def voxelize(vertices,triangles,config):
-    """Native equivalent of the reference surface interval construction."""
+    """用原生栅格化与区间合并生成候选地面。
+
+    Native equivalent of the reference surface interval construction.
+    """
     from paper_native import voxel_spans, span_values
     records=voxel_spans(vertices,triangles,config.resolution,config.vertical_resolution,
                         math.cos(math.radians(config.max_slope_deg)),config.required_height)
@@ -153,6 +164,7 @@ def voxelize(vertices,triangles,config):
 
 
 def records_to_spans(records,config):
+    """把原生候选地面记录转成分类使用的 Span 对象。"""
     from paper_native import span_values
     spans=[Span(ix,iy,iz,z,ceiling,walk,slope)
            for ix,iy,iz,z,ceiling,slope,walk in span_values(records,config.vertical_resolution)]
@@ -161,7 +173,9 @@ def records_to_spans(records,config):
 
 
 def local_boundary_distances(neighbors,invalid,xy,resolution,walk):
-    """Smallest XY disk whose root-connected surface patch meets a boundary.
+    """沿可通行邻接计算到局部边界的距离，用于通行分类。
+
+    Smallest XY disk whose root-connected surface patch meets a boundary.
 
     Connectivity alone cannot identify a floor: stairs join overlapping floors.
     A boundary reached only by leaving the disk cannot invalidate that disk.
@@ -182,7 +196,9 @@ def local_boundary_distances(neighbors,invalid,xy,resolution,walk):
 
 
 def classify_reference(spans,config,masks):
-    """Distance to invalid surface + complete swept footprint on layered graph.
+    """用参考实现根据地面连通和机体足迹判断各个朝向是否可用。
+
+    Distance to invalid surface + complete swept footprint on layered graph.
 
     Unknown/ledge boundaries are seeds at distance zero. Exact Euclidean
     distance is computed on the root-connected local surface patch. The
@@ -244,6 +260,7 @@ def classify_reference(spans,config,masks):
 
 
 def classify(spans,config,masks):
+    """用原生分类后端计算格子可行性，保留与参考流程一致的接口。"""
     from paper_native import span_neighbors
     n=len(spans)
     if not n:
@@ -278,6 +295,7 @@ def classify(spans,config,masks):
 
 class Engine:
     def __init__(self,config=Config(),cache_raster=True,native_classify=True,native_mesh=False):
+        """创建网格索引、机体掩码、分类器与分块更新缓存。"""
         self.config=config
         self.native_mesh=native_mesh
         if native_mesh:
@@ -309,7 +327,10 @@ class Engine:
         self._local_window=set()
 
     def reconfigure(self, config):
-        """Reclassify the retained Mesh with new physical constraints."""
+        """切换校验参数并标记旧结果重算，保留已有 Mesh。
+
+        Reclassify the retained Mesh with new physical constraints.
+        """
         if (config.resolution, config.vertical_resolution, config.tile_cells, config.slab_cells) != (
                 self.config.resolution, self.config.vertical_resolution,
                 self.config.tile_cells, self.config.slab_cells):
@@ -342,6 +363,7 @@ class Engine:
         return set(self.pending)
 
     def _affected(self,bounds):
+        """从变化块的边界计算可能受影响的分块范围。"""
         if bounds is None:return set()
         low,high=bounds
         # Expand in XYZ by robot dependency extent, then floor to slab IDs.
@@ -353,6 +375,7 @@ class Engine:
                 for y in range(first[1],last[1]+1) for z in range(first[2],last[2]+1)}
 
     def update(self,blocks,clear=False):
+        """接收新增、替换和删除的 Mesh 块，并登记待更新区域。"""
         self.dirty_keys=set()
         if clear:
             self.index.clear();self.results.clear();self.pending.clear();self.signatures.clear()
@@ -404,7 +427,9 @@ class Engine:
         return dict(changed_blocks=changed,skipped_unchanged_blocks=skipped,pending_slabs=len(self.pending))
 
     def process(self,max_slabs=4,budget_ms=None,defer_polygons=False,priority_position=None):
-        """One shared raster/context graph for the full dirty batch.
+        """在数量或时间预算内处理一批脏块，更新已完成的分类结果。
+
+        One shared raster/context graph for the full dirty batch.
 
         A result completes every affected slab for this admitted input. The
         wall budget is measured, not used to hide pending work in later events.
@@ -484,6 +509,7 @@ class Engine:
         return self.last_metrics
 
     def prepare_pose_graph(self):
+        """为后续位姿图导出准备必要的多边形和几何上下文。"""
         if not getattr(self,'native_mesh',False) or 'core_bounds' not in self.last_metrics:
             return None
         from pose_graph import capture
@@ -492,6 +518,7 @@ class Engine:
         return triangles,bounds
 
     def snapshot(self,rebuild_polygons=False):
+        """汇总当前已完成结果，可按需要为快照生成多边形。"""
         from paper_polygons import build_graph, build_polygons
         if self.pending:
             raise RuntimeError('Cannot publish a graph while affected slabs are pending')

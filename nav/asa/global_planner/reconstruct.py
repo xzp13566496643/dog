@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Rebuild one complete sensor bag into a persisted incremental mesh snapshot.
+"""上游离线工具，在独立 ROS 域播放传感器录包，并把 nvblox 的网格和位姿保存为 Mesh 快照。
+
+Rebuild one complete sensor bag into a persisted incremental mesh snapshot.
 
 Uses an isolated ROS domain, recorded poses, and the current LiDAR preset.
 Only owns its mapper/player/TF/deskew children. No robot commands or live TF.
@@ -20,6 +22,7 @@ sys.path.insert(0, str(ROOT / 'terrain_variants/local_window'))
 
 
 def main():
+    """读取录包及重建参数，启动回放与重建子进程，收集并保存网格快照。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bag', type=Path)
     parser.add_argument('--output', type=Path)
@@ -78,6 +81,7 @@ def main():
     running = [True]
 
     def mesh(raw):
+        """解码一条 Mesh 增量并更新累计块，处理删除和重置信息。"""
         msg = decode_mesh(raw)
         if msg.clear:
             blocks.clear()
@@ -92,6 +96,7 @@ def main():
         counts['mesh_messages'] += 1
 
     def odom(msg):
+        """从回放里程计取出位姿，加入记录轨迹。"""
         p, q = msg.pose.pose.position, msg.pose.pose.orientation
         trajectory.append([msg.header.stamp.sec + msg.header.stamp.nanosec / 1e9,
                            p.x, p.y, p.z, q.x, q.y, q.z, q.w])
@@ -103,6 +108,7 @@ def main():
                              qos_profile_sensor_data)
 
     def spawn(name, command, additions=None):
+        """启动并登记属于本次重建的子进程，保留其日志。"""
         log = (out / (name + '.log')).open('w')
         logs.append(log)
         env = os.environ.copy()
@@ -111,6 +117,7 @@ def main():
                                            stderr=subprocess.STDOUT, start_new_session=True)
 
     def stop(*_):
+        """响应停止信号，发起本次回放重建的退出流程。"""
         running[0] = False
 
     signal.signal(signal.SIGTERM, stop)

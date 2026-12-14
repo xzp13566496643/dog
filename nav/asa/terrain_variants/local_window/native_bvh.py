@@ -1,4 +1,7 @@
-"""Native inclusive AABB BVH, with deterministic original-index results."""
+"""包装原生三维包围盒树，支持确定顺序的相交查询。
+
+Native inclusive AABB BVH, with deterministic original-index results.
+"""
 import ctypes
 from pathlib import Path
 import numpy as np
@@ -15,6 +18,7 @@ _lib.bvh_free_indices.argtypes=[ctypes.c_void_p]
 
 class NativeBVH:
     def __init__(self,low,high,leaf_size=8):
+        """将一组包围盒载入原生 BVH，保存查询所需句柄。"""
         low=np.ascontiguousarray(low,dtype=np.float64).reshape(-1,3)
         high=np.ascontiguousarray(high,dtype=np.float64).reshape(-1,3)
         if low.shape!=high.shape:raise ValueError('BVH shape mismatch')
@@ -22,10 +26,12 @@ class NativeBVH:
         if not self._ptr:raise ValueError('Invalid BVH bounds or allocation failed')
 
     def __del__(self):
+        """释放该对象持有的原生 BVH。"""
         ptr=getattr(self,'_ptr',None)
         if ptr:_lib.bvh_destroy(ptr)
 
     def query(self,low,high,first=False):
+        """查询与指定闭合包围盒相交的原始索引，可只判断首个命中。"""
         low=np.ascontiguousarray(low,dtype=np.float64)
         high=np.ascontiguousarray(high,dtype=np.float64)
         ptr,count,visits=ctypes.c_void_p(),ctypes.c_size_t(),ctypes.c_size_t()
@@ -39,6 +45,7 @@ class NativeBVH:
         finally:_lib.bvh_free_indices(ptr)
 
     def iter_hits(self,low,high,visits):
+        """依次返回候选索引，并记录查询遍历信息。"""
         ids,n=self.query(low,high,first=True)
         visits[0]+=n
         if not len(ids):

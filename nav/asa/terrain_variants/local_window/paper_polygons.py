@@ -1,4 +1,6 @@
-"""Grid spans -> convex SE(2) polygons and a portal state graph.
+"""把通行格转为凸多边形和带朝向的通道图，不合并跨层、孔洞或朝向不兼容的区域。
+
+Grid spans -> convex SE(2) polygons and a portal state graph.
 
 This is a paper-inspired implementation, not the authors' unpublished code.
 Distance maxima seed a four-neighbour watershed.  Exact grid-cell contours are
@@ -29,17 +31,24 @@ _EPS = 1e-9
 
 
 def _same_distance(a, b):
-    """Equality for distance-field plateaus, including an unbounded (+inf) field."""
+    """比较两个距离值，识别分水岭处理中的同一高度平台。
+
+    Equality for distance-field plateaus, including an unbounded (+inf) field.
+    """
     return a == b or (math.isfinite(a) and math.isfinite(b) and abs(a - b) <= 1e-10)
 
 
 def _neighbours(key):
+    """返回二维格子在四邻接下的坐标。"""
     x, y = key
     return ((x + dx, y + dy) for dx, dy in _DIRECTIONS)
 
 
 def _watershed(cells, distances):
-    """Return connected basin cell sets, keeping maxima plateaus intact."""
+    """用距离极大值作为种子，将相邻格子分成连通区域。
+
+    Return connected basin cell sets, keeping maxima plateaus intact.
+    """
     pending = set(cells)
     seeds = []
     while pending:
@@ -83,10 +92,12 @@ def _watershed(cells, distances):
 
 
 def _cross(a, b, c):
+    """计算三个二维点的有向叉积，用于凸性和转向判断。"""
     return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 
 
 def _ring(poly):
+    """提取并整理多边形外轮廓顶点顺序。"""
     points = list(orient(poly, sign=1).exterior.coords)[:-1]
     # Remove collinear grid contour vertices before ear clipping.
     changed = True
@@ -101,7 +112,10 @@ def _ring(poly):
 
 
 def _ear_clip(poly):
-    """Triangulate a simple contour; return None for the safe grid fallback."""
+    """对多边形轮廓做耳切三角剖分，无法可靠剖分时报告失败。
+
+    Triangulate a simple contour; return None for the safe grid fallback.
+    """
     if poly.interiors:
         return None
     points = _ring(poly)
@@ -130,7 +144,10 @@ def _ear_clip(poly):
 
 
 def _convex_merge(pieces):
-    """Greedy, deterministic batches of exactly area-preserving convex merges."""
+    """合并相邻三角片，只有并集为凸多边形时才保留合并。
+
+    Greedy, deterministic batches of exactly area-preserving convex merges.
+    """
     pieces = sorted(pieces, key=lambda p: (p.bounds, p.area))
     while len(pieces) > 1:
         tree = STRtree(pieces)
@@ -168,6 +185,7 @@ def _convex_merge(pieces):
 
 
 def _canonical_vertices(poly, z):
+    """以固定顺序输出多边形顶点，并赋予统一地面高度。"""
     points = _ring(poly)
     first = min(range(len(points)), key=lambda i: points[i])
     points = points[first:] + points[:first]
@@ -175,7 +193,9 @@ def _canonical_vertices(poly, z):
 
 
 def build_polygons(spans, masks, distances, resolution, tile_key):
-    """Build convex polygons for one tile/slab core, without any halo output.
+    """按量化地面和通行朝向分组，将同一分块中的格子组成凸多边形。
+
+    Build convex polygons for one tile/slab core, without any halo output.
 
     Polygons never cross a quantized floor level, yaw-mask boundary, hole, or
     watershed region.  ``cells`` lists every source cell overlapping a polygon;
@@ -240,6 +260,7 @@ def build_polygons(spans, masks, distances, resolution, tile_key):
 
 
 def _line_parts(geometry):
+    """从几何交集中递归提取有长度的线段，忽略仅点接触。"""
     if geometry.geom_type == 'LineString':
         return [geometry] if geometry.length > 1e-10 else []
     if geometry.geom_type in ('MultiLineString', 'GeometryCollection'):
@@ -248,7 +269,9 @@ def _line_parts(geometry):
 
 
 def build_graph(polygons, yaw_bins, max_step, height):
-    """Build an undirected portal graph; each node represents one yaw channel.
+    """为多边形、通道与允许朝向构造可搜索的图。
+
+    Build an undirected portal graph; each node represents one yaw channel.
 
     Both consecutive channel bits are required for a rotation edge.  The input
     channel masks must already validate the entire continuous yaw interval.
@@ -269,6 +292,7 @@ def build_graph(polygons, yaw_bins, max_step, height):
     nodes, edges, states = {}, {}, {}
 
     def add_states(location_id, xyz, mask, owners, kind):
+        """为指定位置创建各可用朝向的节点，记录所属区域与类型。"""
         mask &= full_mask
         by_yaw = {}
         for yaw in range(yaw_bins):
@@ -286,6 +310,7 @@ def build_graph(polygons, yaw_bins, max_step, height):
         return by_yaw
 
     def add_edge(a, b, kind, owners):
+        """向图中加入一条带连接类型和区域信息的边。"""
         key = tuple(sorted((a, b)))
         if key in edges:
             return

@@ -1,3 +1,5 @@
+"""测试多层栅格化、机身方向分类和分块增量处理。"""
+
 import math
 import unittest
 from dataclasses import replace
@@ -9,6 +11,7 @@ from terrain import footprint_masks
 
 
 def plane(x0, y0, x1, y1, z=0., slope=0., downward=False):
+    """构造可调坡度、高度和法向的平面网格。"""
     v = np.array([[x0, y0, z], [x1, y0, z+slope*(x1-x0)],
                   [x1, y1, z+slope*(x1-x0)], [x0, y1, z]])
     t = np.array([[0, 1, 2], [0, 2, 3]])
@@ -16,6 +19,7 @@ def plane(x0, y0, x1, y1, z=0., slope=0., downward=False):
 
 
 def combine(*meshes):
+    """组合多个测试网格并换算三角面下标。"""
     vertices, triangles, offset = [], [], 0
     for v, t in meshes:
         vertices.append(v)
@@ -25,11 +29,13 @@ def combine(*meshes):
 
 
 def grid(x0=-14, x1=15, y0=-14, y1=15, z=0., ceiling=math.inf):
+    """生成指定范围、高度和顶棚的候选地面格。"""
     return [Span(x, y, round(z/.01), z, ceiling, True, True)
             for x in range(x0, x1) for y in range(y0, y1)]
 
 
 def signature(engine):
+    """提取引擎当前结果的签名，方便比较不同更新流程。"""
     return {(s.ix, s.iy, s.iz): (s.ceiling, int(mask), reason)
             for result in engine.results.values()
             for s, mask, reason in zip(result.spans, result.masks, result.reasons)}
@@ -37,6 +43,7 @@ def signature(engine):
 
 class VoxelTests(unittest.TestCase):
     def test_two_floors_and_ceiling_intervals(self):
+        """验证两层地面的独立高度区间和顶棚。"""
         c = Config()
         spans, solids = voxelize(*combine(plane(0, 0, 1, 1), plane(0, 0, 1, 1, 1.2)), c)
         column = [s for s in spans if (s.ix, s.iy) == (3, 3)]
@@ -48,6 +55,7 @@ class VoxelTests(unittest.TestCase):
         self.assertEqual([a[2:] for a in solids if a[:2] == (3, 3)], [(0, 1), (120, 121)])
 
     def test_low_ceiling_rejects_lower_floor(self):
+        """验证低顶棚会挡住下层地面。"""
         spans, _ = voxelize(*combine(plane(0, 0, 1, 1),
                                     plane(0, 0, 1, 1, .99, downward=True)), Config())
         column = [s for s in spans if (s.ix, s.iy) == (3, 3)]
@@ -56,17 +64,20 @@ class VoxelTests(unittest.TestCase):
         self.assertFalse(column[1].slope_ok)
 
     def test_slope_comes_from_triangle_normal_without_plane_fit(self):
+        """验证坡度取自三角面法向，而非额外的平面拟合。"""
         for degrees, expected in ((10, True), (20, False)):
             spans, _ = voxelize(*plane(0, 0, 1, 1, slope=math.tan(math.radians(degrees))), Config())
             s = next(s for s in spans if (s.ix, s.iy) == (3, 3))
             self.assertEqual(s.slope_ok, expected)
 
     def test_tiny_surface_follows_voxel_abstraction_without_area_gate(self):
+        """验证小片地面遵循栅格定义，不添加面积阈值。"""
         spans, _ = voxelize(*plane(.021, .021, .025, .025), Config())
         self.assertEqual(len(spans), 1)
         self.assertTrue(spans[0].walkable)
 
     def test_merged_solid_top_surface_owns_slope(self):
+        """验证合并后的实体顶部表面决定支撑坡度。"""
         spans, _ = voxelize(*combine(plane(0, 0, 1, 1),
                                     plane(0, 0, 1, 1, .01, downward=True)), Config())
         column = [s for s in spans if (s.ix, s.iy) == (3, 3)]
@@ -74,6 +85,7 @@ class VoxelTests(unittest.TestCase):
         self.assertFalse(column[0].walkable)
 
     def test_invalid_mesh_and_configuration(self):
+        """验证无效网格和不合法配置会被拒绝。"""
         with self.assertRaises(ValueError):
             voxelize(np.array([[0, 0, 0]]), [[0, 1, 2]], Config())
         with self.assertRaises(ValueError):
@@ -83,21 +95,25 @@ class VoxelTests(unittest.TestCase):
 class ClassificationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        """初始化分类测试共享的配置和足迹掩码。"""
         cls.config = Config()
         cls.masks = footprint_masks(cls.config)
 
     def classify(self, spans):
+        """用测试配置对输入候选地面做分类。"""
         g, d, r = classify(spans, self.config, self.masks)
         return {(s.ix, s.iy, s.iz): (int(mask), distance, reason)
                 for s, mask, distance, reason in zip(spans, g, d, r)}
 
     def test_flat_interior_all_yaw_boundary_blocked(self):
+        """验证完整平地内部允许各朝向，边界处受到限制。"""
         result = self.classify(grid())
         self.assertEqual(result[0, 0, 0][0], (1 << 40)-1)
         self.assertEqual(result[-14, 0, 0][0], 0)
         self.assertAlmostEqual(result[0, 0, 0][1], 1.4)
 
     def test_hole_blocks_full_footprint_and_distance(self):
+        """验证孔洞影响整个机体足迹及边界距离。"""
         spans = [s for s in grid() if (s.ix, s.iy) != (2, 0)]
         result = self.classify(spans)
         self.assertEqual(result[0, 0, 0][0], 0)
@@ -106,6 +122,7 @@ class ClassificationTests(unittest.TestCase):
     def test_narrow_corridor_preserves_only_longitudinal_yaws(self):
         # 1.0 m corridor: the 0.98 m long envelope fits only near its
         # longitudinal channels; the 0.666 m transverse envelope still fits.
+        """验证窄走廊只保留顺着走廊的朝向。"""
         result = self.classify(grid(y0=-5, y1=5))
         mask = result[0, 0, 0][0]
         self.assertTrue(mask & 1)
@@ -114,6 +131,7 @@ class ClassificationTests(unittest.TestCase):
         self.assertLess(mask, (1 << 40)-1)
 
     def test_step_bound_and_distinct_layers(self):
+        """验证最大台阶阈值且不连接无关楼层。"""
         for step, permitted in ((.03, True), (.04, False)):
             spans = grid()
             for s in spans:
@@ -127,6 +145,7 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(result[0, 0, 120][0], (1 << 40)-1)
 
     def test_common_neighbor_clearance_rejects_crossing(self):
+        """验证穿越相邻地面仍需满足共同净空。"""
         spans = grid(ceiling=1.01)
         for s in spans:
             if s.ix >= 0:
@@ -135,6 +154,7 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(result[-1, 0, 0][0], 0)
 
     def test_nonadjacent_low_roof_blocks_full_footprint(self):
+        """验证足迹范围内非直接相邻位置的低顶棚也会阻挡。"""
         spans = grid()
         # Every individual span and adjacent pair fits the envelope, but a
         # low roof on the left and higher floor on the right do not share
@@ -153,6 +173,7 @@ class IncrementalTests(unittest.TestCase):
                     top_margin=0., yaw_bins=8, sweep_sample_deg=3.)
 
     def test_partial_update_matches_full_rebuild_and_preserves_distant_tile(self):
+        """验证部分更新结果与整体重建一致，且保留无关的远处分块。"""
         blocks = {(0, 0, 0): plane(-1.5, -1.5, 1.5, 1.5),
                   (20, 0, 0): plane(10, -1.5, 13, 1.5)}
         e = Engine(self.config)
@@ -172,6 +193,7 @@ class IncrementalTests(unittest.TestCase):
             self.assertIs(e.results[k], r)
 
     def test_unchanged_delete_clear(self):
+        """验证未变化、删除及清空更新对应的缓存结果。"""
         mesh = plane(-1, -1, 1, 1)
         e = Engine(self.config)
         e.update({(0, 0, 0): mesh})
@@ -192,6 +214,7 @@ class IncrementalTests(unittest.TestCase):
 
     def test_tile_seams_match_global_classification(self):
         # Ground is close to a slab top; obstacle is across the slab boundary.
+        """验证分块接缝上的通行分类与全图处理一致。"""
         mesh = combine(plane(-1.2, -1.2, 2.8, 1.2, .79),
                        plane(1.48, -.2, 1.75, .2, .94, downward=True))
         spans, _ = voxelize(*mesh, self.config)
@@ -204,6 +227,7 @@ class IncrementalTests(unittest.TestCase):
 
     def test_vertical_siblings_grouped_match_unbounded_processing(self):
         # Two separated layers in one XY tile force multiple dirty Z slabs.
+        """验证垂直相邻分块成组处理与无界处理一致。"""
         mesh = combine(plane(-1.2, -1.2, 2.8, 1.2, 0.),
                        plane(-1.2, -1.2, 2.8, 1.2, 1.35))
         grouped = Engine(self.config)
@@ -219,6 +243,7 @@ class IncrementalTests(unittest.TestCase):
         self.assertGreaterEqual(grouped.last_metrics['processed_xy_groups'], 1)
 
     def test_grouped_layers_walls_and_overhang_match_global_geometry(self):
+        """用墙、挑檐和叠层网格验证分组计算一致性。"""
         wall = (np.array([[.7, -.5, -.1], [.7, .5, -.1],
                           [.7, .5, 2.2], [.7, -.5, 2.2]]),
                 np.array([[0, 1, 2], [0, 2, 3]]))

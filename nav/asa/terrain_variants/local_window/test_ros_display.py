@@ -1,4 +1,7 @@
-"""ROS message-level rendering tests; no DDS, camera, or robot required."""
+"""测试 ROS 显示消息的稳定 ID、寿命和删除行为，无需 DDS 或传感器。
+
+ROS message-level rendering tests; no DDS, camera, or robot required.
+"""
 import math
 import unittest
 from types import SimpleNamespace
@@ -11,6 +14,7 @@ from ros_node import TerrainNode
 
 class DisplayTests(unittest.TestCase):
     def test_stable_marker_ids_no_expiry_and_empty_replacement(self):
+        """验证标记 ID 稳定且不会自行过期，空替换能移除旧标记。"""
         markers=[]
         fake=SimpleNamespace(frame='nvblox_odom',config=Config(),
              terrain=SimpleNamespace(columns={}),

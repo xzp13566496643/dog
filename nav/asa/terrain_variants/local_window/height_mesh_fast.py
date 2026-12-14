@@ -1,4 +1,7 @@
-"""Height colors on serialized Mesh arrays, without ROS Point/Color objects."""
+"""直接从序列化 Mesh 读取顶点并按高度着色，避免创建大量 Python ROS 点对象。
+
+Height colors on serialized Mesh arrays, without ROS Point/Color objects.
+"""
 import colorsys
 import numpy as np
 import rclpy
@@ -9,6 +12,7 @@ from mesh_wire import recolor_mesh,check_schema
 
 class HeightMesh(Node):
     def __init__(self):
+        """创建 Mesh 订阅与着色结果发布者，并加载显示参数。"""
         super().__init__('nvblox_height_mesh')
         check_schema(Mesh,MeshBlock,Index3D)
         self.declare_parameter('min_height_m',-.7)
@@ -22,10 +26,12 @@ class HeightMesh(Node):
         self.create_subscription(Mesh,'/nvblox_node/mesh',self.callback,100,raw=True)
 
     def callback(self,raw):
+        """按当前高度色表重写网格颜色后发布，不改变网格几何。"""
         self.pub.publish(recolor_mesh(raw,self.low,self.high,self.palette))
 
 
 def main():
+    """初始化 ROS 并运行高度着色节点。"""
     rclpy.init();node=HeightMesh()
     try:rclpy.spin(node)
     finally:

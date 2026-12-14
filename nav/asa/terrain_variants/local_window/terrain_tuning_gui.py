@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Live, atomic geometry tuning panel. No robot commands are produced."""
+"""只读诊断和原子参数调节面板，可对运行中的地形节点或回放节点操作，不下发运动指令。
+
+Live, atomic geometry tuning panel. No robot commands are produced.
+"""
 import json
 import os
 from pathlib import Path
@@ -35,22 +38,27 @@ DEFAULTS=dict(max_slope_deg=15.,max_step=.03,height=.9,top_margin=.1,
 class ParameterClient:
     """Humble-compatible client; newer rclpy's parameter_client is optional."""
     def __init__(self,node,target):
+        """绑定目标 ROS 节点的参数服务客户端。"""
         self.get=node.create_client(GetParameters,target+'/get_parameters')
         self.set=node.create_client(SetParametersAtomically,target+'/set_parameters_atomically')
 
     def services_are_ready(self):
+        """检查读取与原子设置参数的服务是否都可连接。"""
         return self.get.service_is_ready() and self.set.service_is_ready()
 
     def get_parameters(self,names):
+        """向目标节点请求一组当前参数。"""
         return self.get.call_async(GetParameters.Request(names=names))
 
     def set_parameters_atomically(self,parameters):
+        """将配置改动作为一次原子请求发给目标节点。"""
         return self.set.call_async(SetParametersAtomically.Request(
             parameters=[p.to_parameter_msg() for p in parameters]))
 
 
 class Panel:
     def __init__(self):
+        """建立界面、参数控件和 ROS 状态源。"""
         self.original_ros_env={k:os.environ.get(k) for k in ('ROS_DOMAIN_ID','ROS_LOCALHOST_ONLY',
             'FASTRTPS_DEFAULT_PROFILES_FILE','FASTDDS_DEFAULT_PROFILES_FILE')}
         self.target='live'
@@ -131,6 +139,7 @@ class Panel:
         self.root.after(30,self.poll)
 
     def create_ros(self):
+        """创建当前目标所需的 ROS 节点、订阅和参数客户端。"""
         for key,value in self.original_ros_env.items():
             if value is None:os.environ.pop(key,None)
             else:os.environ[key]=value
@@ -147,11 +156,13 @@ class Panel:
             lambda msg: self.status(msg) if self.target=='live' else None,qos)
 
     def destroy_ros(self):
+        """移除旧目标的订阅和客户端，释放 ROS 对象。"""
         self.executor.shutdown()
         self.node.destroy_node()
         rclpy.shutdown(context=self.context)
 
     def switch_target(self,replay):
+        """切换实时或回放目标并刷新界面与 ROS 连接。"""
         self.ready=False
         self.dirty=False
         for name in ('future','get_future'):
@@ -182,27 +193,33 @@ class Panel:
             self.root.lift()
 
     def reference_status(self,msg):
+        """接收用于对照回放或实时结果的参考状态。"""
         self.reference=json.loads(msg.data)
 
     def refresh_labels(self):
+        """按当前状态和控件值刷新界面标签。"""
         for name,label,unit,lo,hi,step,m in FIELDS:
             self.labels[name].configure(text=f'{self.vars[name].get():.1f} {unit}')
 
     def changed(self,name):
+        """记录某项设置的界面改动，并标记待提交状态。"""
         self.refresh_labels()
         if self.ready:
             self.dirty=True
             self.due=time.monotonic()+.3
 
     def defaults(self):
+        """把界面参数恢复为默认配置。"""
         if not self.ready:return
         for name,_,_,_,_,_,m in FIELDS:self.vars[name].set(DEFAULTS[name]*m)
         self.changed('')
 
     def desired(self):
+        """从当前控件值生成待应用的参数集合。"""
         return {name:self.vars[name].get()/m for name,_,_,_,_,_,m in FIELDS}
 
     def status(self,msg):
+        """读取地形节点状态并刷新相关显示。"""
         data=json.loads(msg.data)
         self.last_data=data
         self.last_status=time.monotonic()
@@ -231,6 +248,7 @@ class Panel:
                 self.applied.configure(text=f"参数版本 {data.get('config_version',0)} 已生效；剩余重算 {data.get('pending_slabs',0)} 区域")
 
     def save(self):
+        """保存当前调节参数。"""
         if not self.config or self.dirty or self.future or any(
                 abs(self.config[n]-v)>1e-6 for n,v in self.desired().items()):
             self.applied.configure(text='请等待参数生效后再保存')
@@ -250,6 +268,7 @@ class Panel:
         except Exception as exc:self.applied.configure(text='保存失败：'+str(exc))
 
     def poll(self):
+        """轮询 ROS 回调和异步参数请求结果。"""
         if self.closing:return
         if self.bag_widget:
             manager=self.bag_widget.manager
@@ -301,6 +320,7 @@ class Panel:
         self.root.after(30,self.poll)
 
     def close(self):
+        """发起关闭流程，停止继续提交调节请求。"""
         if self.closing:return
         self.closing=True
         if self.bag_widget:
@@ -309,6 +329,7 @@ class Panel:
             self.finish_close()
 
     def finish_close(self):
+        """完成资源清理并关闭界面。"""
         if self.replay_client:self.replay_client.close()
         self.destroy_ros()
         for key,value in self.original_ros_env.items():

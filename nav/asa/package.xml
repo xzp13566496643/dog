@@ -1,4 +1,5 @@
 <?xml version="1.0"?>
+<!-- m20_asa 的 ROS 2 包清单，声明构建工具和 Python 运行依赖。 -->
 <package format="3">
   <name>m20_asa</name><version>0.1.0</version>
   <description>Vendored SE(2) ASA planner and terrain geometry for M20.</description>

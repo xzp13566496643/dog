@@ -1,3 +1,5 @@
+"""验证 nvblox Mesh CDR 解码、着色和缓冲区生命周期。"""
+
 import struct
 import unittest
 
@@ -7,8 +9,10 @@ from mesh_wire import decode_mesh, block_arrays, recolor_mesh,mesh_summary,Reade
 
 
 def wire(endian='<',clear=True,frame='nvblox_odom'):
+    """构造包含 Mesh 块、删除和重置字段的序列化测试消息。"""
     data=bytearray(b'\x00\x01\x00\x00' if endian=='<' else b'\x00\x00\x00\x00')
     def put(fmt,*args):
+        """按指定字节序和类型追加符合 CDR 布局的测试字段。"""
         data.extend(b'\x00'*(-(len(data)-4)%min(struct.calcsize(fmt),4)))
         data.extend(struct.pack(endian+fmt,*args))
     put('i',19);put('I',23)
@@ -28,6 +32,7 @@ def wire(endian='<',clear=True,frame='nvblox_odom'):
 
 class MeshWireTests(unittest.TestCase):
     def test_recolor_preserves_all_geometry_and_matches_scalar_colors(self):
+        """对比逐点和原始缓冲着色结果，并确认几何数据未改动。"""
         import colorsys
         palette=np.array([(*colorsys.hsv_to_rgb(.78-.62*i/255,.9,.95),1.) for i in range(256)],dtype=np.float32)
         for endian in ('<','>'):
@@ -47,6 +52,7 @@ class MeshWireTests(unittest.TestCase):
                 np.testing.assert_array_equal(colors,expected)
 
     def test_endianness_alignment_empty_deletion_and_reset(self):
+        """验证字节序、字段对齐、空块删除和重置的解析。"""
         for endian in ('<','>'):
             for frame in ('a','ab','abc','abcd','nvblox_odom'):
                 msg=decode_mesh(wire(endian,frame=frame))
@@ -60,6 +66,7 @@ class MeshWireTests(unittest.TestCase):
                 self.assertEqual(block_arrays(msg.blocks[1])[1].shape,(0,3))
 
     def test_invalid_or_truncated_message_rejected(self):
+        """验证非法或截断的序列化输入被拒绝。"""
         data=wire()
         for end in range(len(data)):
             with self.assertRaises(ValueError):decode_mesh(data[:end])
@@ -67,6 +74,7 @@ class MeshWireTests(unittest.TestCase):
             with self.assertRaises(ValueError):decode_mesh(bad)
 
     def test_retained_block_does_not_pin_raw_buffer(self):
+        """验证单独保留一块数组不会使整条原始消息长期留在内存。"""
         raw=bytearray(wire())
         msg=decode_mesh(raw)
         raw[:]=b'\x00'*len(raw)

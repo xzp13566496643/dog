@@ -99,8 +99,20 @@ bool Localization::Init(const std::string& yaml_path, const std::string& global_
 
         loc_result_ = res;
 
-        if (tf_callback_ && loc_result_.valid_) {
-            tf_callback_(loc_result_.ToGeoMsg());
+        if (res.valid_ && (tf_callback_ || options_.online_mode_)) {
+            const auto transform = res.ToGeoMsg();
+            if (options_.online_mode_) {
+                UL lock(status_mutex_);
+                // Do not pair an old fused pose with a new relocalization or match.
+                if (status_.request_id == applied_request_id_ && status_.match_accepted &&
+                    std::isfinite(res.timestamp_) && res.timestamp_ >= status_.match_sensor_time_sec &&
+                    (!status_.pose || res.timestamp_ > status_.pose_sensor_time_sec)) {
+                    status_.pose = transform;
+                    status_.pose_sensor_time_sec = res.timestamp_;
+                    status_.pose_at = std::chrono::steady_clock::now();
+                }
+            }
+            if (tf_callback_) tf_callback_(transform);
         }
 
         if (ui_) {
@@ -144,6 +156,7 @@ void Localization::ProcessBufferedLidar(bool quiet_sync) {
     }
 
     auto lo_state = lio_->GetState();
+    ApplyRelocalization(lio_->GetScanBeginTime());
 
     // The IMU predictor is first anchored by this scan. Supply that exact anchor
     // before matching; later IMU callbacks provide the prediction history.
@@ -194,9 +207,11 @@ void Localization::LidarLocProcCloud(CloudPtr scan_undist) {
         LOG(INFO) << "Global initialization waiting for an unambiguous, repeatable match";
         return;
     }
+    const auto external_success_count = lidar_loc_->ExternalInitSuccessCount();
     lidar_loc_->ProcessCloud(scan_undist, lio_->GetState().timestamp_);
 
     auto res = lidar_loc_->GetLocalizationResult();
+    UpdateLocalizationStatus(res, lidar_loc_->ExternalInitSuccessCount() != external_success_count);
     if (global_ && !global_->manual && !global_->initialized) {
         global_->initialized = res.lidar_loc_valid_;
         if (!global_->initialized) global_->confirmations = 0;
@@ -374,18 +389,57 @@ void Localization::Finish() {
               << ", lidar=" << lidar_messages_ << ", imu=" << imu_messages_;
 }
 
-void Localization::SetExternalPose(const Eigen::Quaterniond& q, const Eigen::Vector3d& t) {
-    UL lock(global_mutex_);
-    const double norm = q.norm();
-    if (!q.coeffs().allFinite() || !t.allFinite() || !std::isfinite(norm) || norm < 1e-6) {
-        LOG(ERROR) << "Initial pose must have finite coordinates and a nonzero quaternion";
-        return;
+void Localization::NoteLidarReceived(double scan_stamp) {
+    UL lock(status_mutex_);
+    if (std::isfinite(scan_stamp) && scan_stamp > latest_lidar_stamp_) latest_lidar_stamp_ = scan_stamp;
+}
+
+std::uint64_t Localization::RequestRelocalization(const SE3& pose) {
+    UL lock(status_mutex_);
+    const auto id = status_.request_id + 1;
+    pending_relocalization_ = RelocalizationRequest{pose, latest_lidar_stamp_};
+    status_ = Status{};
+    status_.request_id = id;
+    status_.request_state = RequestState::PENDING;
+    status_.tracking_state = LocalizationStatus::INITIALIZING;
+    return id;
+}
+
+Localization::Status Localization::GetStatus() const {
+    UL lock(status_mutex_);
+    return status_;
+}
+
+void Localization::ApplyRelocalization(double scan_begin) {
+    if (!options_.online_mode_) return;
+    std::optional<RelocalizationRequest> request;
+    {
+        UL lock(status_mutex_);
+        if (!pending_relocalization_ || scan_begin <= pending_relocalization_->after_scan) return;
+        request = std::move(pending_relocalization_);
+        pending_relocalization_.reset();
+        applied_request_id_ = status_.request_id;
     }
-    /// 设置外部重定位的pose
-    if (lidar_loc_) {
-        if (global_) global_->manual = true;
-        lidar_loc_->SetInitialPose(SE3(q.normalized(), t));
-        last_match_time_ = -1;
+    if (global_) global_->manual = true;
+    lidar_loc_->SetInitialPose(request->pose);
+    last_match_time_ = -1;
+}
+
+void Localization::UpdateLocalizationStatus(const LocalizationResult& result, bool external_success) {
+    if (!options_.online_mode_) return;
+    UL lock(status_mutex_);
+    // An in-flight match must not complete a newer request.
+    if (status_.request_id != applied_request_id_) return;
+    status_.tracking_state = result.status_;
+    status_.has_match = true;
+    status_.match_accepted = result.lidar_loc_valid_ && result.status_ == LocalizationStatus::GOOD;
+    status_.match_sensor_time_sec = result.timestamp_;
+    status_.match_at = std::chrono::steady_clock::now();
+    status_.confidence = std::isfinite(result.confidence_) ? result.confidence_ : 0.;
+    if (status_.request_state == RequestState::PENDING && status_.match_accepted) {
+        // An ordinary recovery point can restore tracking without accepting
+        // the pose requested by this caller.
+        status_.request_state = external_success ? RequestState::SUCCEEDED : RequestState::FAILED;
     }
 }
 

@@ -1,3 +1,5 @@
+// 对原始三角网格做实尺度机身支撑、碰撞和沿路径扫掠检查。
+
 // Geometry used by the existing SE(2) classifier. There is no portal detector,
 // historical permission, post-classification fill or visualization-only path.
 namespace pose_clearance {
@@ -6,6 +8,7 @@ constexpr double eps=1e-7;
 struct Triangle {
   P p[3]; double lo[3],hi[3],nz,norm,angle,area;
   bool support;
+  // 从三角索引读取顶点，预计算表面法向和范围信息。
   Triangle(const double* vertices,const int64_t* ids) {
     for(int k=0;k<3;++k) for(int d=0;d<3;++d)p[k][d]=vertices[3*ids[k]+d];
     double a[3],b[3],normal[3];
@@ -18,6 +21,7 @@ struct Triangle {
     while(angle<0)angle+=M_PI;
     while(angle>=M_PI)angle-=M_PI;
   }
+  // 在三角面内部查询指定 XY 位置的 Z 高度。
   bool at(double x,double y,double& z) const {
     if(!support || x<lo[0]-eps || x>hi[0]+eps || y<lo[1]-eps || y>hi[1]+eps)return false;
     double u=((x-p[0][0])*(p[2][1]-p[0][1])-(y-p[0][1])*(p[2][0]-p[0][0]))/nz;
@@ -28,17 +32,28 @@ struct Triangle {
 };
 struct Polygon {
   std::array<P,8> values;size_t count=0;
+  // 创建不含顶点的裁剪多边形。
   Polygon()=default;
+  // 用给定顶点列表初始化裁剪多边形。
   Polygon(std::initializer_list<P> p){for(const auto& v:p)push_back(v);}
+  // 向多边形顶点缓冲追加一个点。
   void push_back(const P& p){values[count++]=p;}
+  // 判断顶点缓冲是否为空。
   bool empty()const{return count==0;}
+  // 返回当前顶点数。
   size_t size()const{return count;}
+  // 读取最后一个顶点。
   const P& back()const{return values[count-1];}
+  // 按下标引用一个可修改的顶点。
   P& operator[](size_t i){return values[i];}
+  // 按下标读取一个只读顶点。
   const P& operator[](size_t i)const{return values[i];}
-  P* begin(){return values.data();} P* end(){return values.data()+count;}
-  const P* begin()const{return values.data();} const P* end()const{return values.data()+count;}
+  // 返回可修改顶点区间的起始地址。
+  P* begin(){return values.data();} /* 返回可修改顶点区间的结束地址。 */ P* end(){return values.data()+count;}
+  // 返回只读顶点区间的起始地址。
+  const P* begin()const{return values.data();} /* 返回只读顶点区间的结束地址。 */ const P* end()const{return values.data()+count;}
 };
+// 沿指定坐标轴与平面裁剪局部多边形，保留选定一侧。
 Polygon clip(const Polygon& vertices,double z,bool above,int axis=2) {
   Polygon out;if(vertices.empty())return out;
   P previous=vertices.back();bool before=above?previous[axis]>=z:previous[axis]<=z;
@@ -58,7 +73,9 @@ struct Scene {
   std::vector<Triangle> triangles;
   std::unordered_map<uint64_t,std::vector<size_t>> ground;
   double cell=.1,quantum=.01,slope_limit=INFINITY;
+  // 把水平网格坐标编码为查找地面样本使用的键。
   static uint64_t key(int64_t x,int64_t y) {return (uint64_t(uint32_t(x))<<32)|uint32_t(y);}
+  // 从 Mesh 截取检查位置周围的三角面并整理支撑查询数据。
   Scene(MeshStore& mesh,double x,double y,double z,double radius,double rise,double height,double resolution,double slope=89.,double dz=.01):cell(resolution),quantum(dz),slope_limit(std::tan(slope*M_PI/180.)) {
     double low[]={x-radius,y-radius,z-rise},high[]={x+radius,y+radius,z+rise+height};
     std::vector<int64_t> blocks;size_t visits=0;mesh.top->query(low,high,blocks,visits,false);
@@ -74,6 +91,7 @@ struct Scene {
           ground[key(ix,iy)].push_back(i);
     }
   }
+  // 查找符合期望楼层和高度容差的支撑面。
   bool floor_at(double x,double y,double expected,double rise,double& z) const {
     auto found=ground.find(key(std::floor(x/cell),std::floor(y/cell)));
     if(found==ground.end())return false;
@@ -85,6 +103,7 @@ struct Scene {
     }
     return std::isfinite(best);
   }
+  // 检查旋转后的机身足迹是否有连续支撑并返回最高支撑高度。
   bool support(double x,double y,double z,double angle,double a,double b,double step,double rise,double& maximum) const {
     const int nx=std::max(1,int(std::ceil(2*a/cell))),ny=std::max(1,int(std::ceil(2*b/cell)));
     std::vector<double> previous(ny+1),current(ny+1);
@@ -130,6 +149,7 @@ struct Scene {
   }
   // Exact SAT against the height-clipped Mesh face. The candidate rectangle
   // is the configured physical body, not an inflated union of grid cells.
+  // 检查指定三角面是否侵入旋转后的机身占用体积。
   bool collision(const Triangle& t,double x,double y,double floor,double height,double c,double s,double a,double b,
                  double low_x,double high_x,double low_y,double high_y,double& shift_x,double& shift_y) const {
     if(t.hi[2]<=floor+eps || t.lo[2]>=floor+height-eps)return false;
@@ -155,6 +175,7 @@ struct Scene {
     }
     return true;
   }
+  // 在候选位置附近寻找真正满足支撑、台阶与碰撞约束的机身位姿。
   bool pose(double root_x,double root_y,double z,double angle,double length,double width,double height,double step,double rise,
             double& x,double& y,double& floor,bool move=true) const {
     double half=move?cell/2-1e-9:0.,lx=root_x-half,hx=root_x+half,ly=root_y-half,hy=root_y+half;
@@ -174,6 +195,7 @@ struct Scene {
     }
     return false;
   }
+  // 估计已确认位姿附近仍有安全余量的连续朝向范围。
   double angular_radius(double x,double y,double z,double floor,double angle,double length,double width,
                         double height,double step,double rise,double bound) const {
     // Separating-axis gaps bound corner displacement for every angle in the
@@ -209,7 +231,7 @@ struct Scene {
 };
 }
 
-extern "C" int mesh_store_body_states(void* ptr,size_t n,const int64_t* xy,const double* z,const uint8_t* walk,
+extern "C" /* 对候选格批量求实际可行位姿与朝向区间，补充已有的格点证明。 */ int mesh_store_body_states(void* ptr,size_t n,const int64_t* xy,const double* z,const uint8_t* walk,
     const int64_t* roots,size_t count,double dz,double resolution,double length,double width,double height,double step,double slope,
     int bins,const uint64_t* comfortable,const double* distances,uint64_t* masks,double* states) {
   try {
@@ -273,7 +295,7 @@ extern "C" int mesh_store_body_states(void* ptr,size_t n,const int64_t* xy,const
   }catch(...){return -1;}
 }
 
-extern "C" int mesh_store_geometry(void* ptr,const double* low,const double* high,double** output,size_t* count) {
+extern "C" /* 导出区域内的原始三角几何，供外部位姿图校验使用。 */ int mesh_store_geometry(void* ptr,const double* low,const double* high,double** output,size_t* count) {
   try {
     auto& mesh=*static_cast<MeshStore*>(ptr);mesh.rebuild();
     std::vector<double> data;std::vector<int64_t> blocks;size_t visits=0;
@@ -292,7 +314,7 @@ extern "C" int mesh_store_geometry(void* ptr,const double* low,const double* hig
   }catch(...){return -1;}
 }
 
-extern "C" int mesh_store_motions(void* ptr,size_t count,const double* motions,const int64_t* groups,
+extern "C" /* 批量验证各候选运动段的连续机体扫掠。 */ int mesh_store_motions(void* ptr,size_t count,const double* motions,const int64_t* groups,
     double dz,double resolution,double length,double width,double height,double step,double slope,uint8_t* accepted) {
   try {
     auto& mesh=*static_cast<MeshStore*>(ptr);mesh.rebuild();

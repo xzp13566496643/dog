@@ -1,0 +1,26 @@
+# Read the current map-frame localization snapshot. The request is empty.
+---
+uint8 LOCATION_NORMAL=0
+uint8 LOCATION_LOST=1
+int8 RELOCATION_DEFAULT=-1
+int8 RELOCATION_RUNNING=0
+int8 RELOCATION_IDLE=1
+int8 RELOCATION_SUCCEEDED=2
+int8 RELOCATION_FAILED=3
+
+uint8 location
+int8 relocation
+uint64 relocation_request_id
+# Only read pose and Euler angles when pose_valid is true.
+bool pose_valid
+geometry_msgs/PoseStamped pose
+string child_frame_id
+float64 roll
+float64 pitch
+float64 yaw
+# Linear quality scale from NDT scores 1..3, clamped to [0, 1].
+float64 confidence
+float64 ndt_score
+# Monotonic host-clock ages in seconds, or -1 if unavailable.
+float64 pose_age_sec
+float64 match_age_sec

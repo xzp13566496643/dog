@@ -1,4 +1,6 @@
-"""D435i depth-only shadow reconstruction with Viewer settings.
+"""启动 D435i 深度重建观察环境。可用已有里程计，也可在静止相机模式下单独检查。
+
+D435i depth-only shadow reconstruction with Viewer settings.
 
 pose_mode=odom uses the existing calibrated robot TF and localization.
 pose_mode=camera is a stationary-camera inspection mode; it is not odometry.
@@ -12,6 +14,7 @@ from launch.substitutions import LaunchConfiguration
 
 
 def create_nodes(context):
+    """根据所选位姿来源和启动参数构造相机、重建和显示节点。"""
     share = get_package_share_directory('se2_nvblox_surface_shadow')
     mode = LaunchConfiguration('pose_mode').perform(context)
     if mode not in ('odom', 'camera', 'stationary'):
@@ -65,6 +68,7 @@ def create_nodes(context):
 
 
 def generate_launch_description():
+    """声明相机与位姿参数，并在 launch 上下文内生成节点。"""
     return LaunchDescription([
         DeclareLaunchArgument('pose_mode', default_value='odom'),
         DeclareLaunchArgument('odom_frame', default_value='odom'),

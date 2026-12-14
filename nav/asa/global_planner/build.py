@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Build a static, all-floor SE(2) polygon map from a complete bag mesh."""
+"""把三角网格构建成静态全楼层通行场和导航网格。输入 mesh.npz 和机身配置，输出 field.npz 与 navmesh.json，不负责在线搜索路线。
+
+Build a static, all-floor SE(2) polygon map from a complete bag mesh.
+"""
 import argparse
 from collections import defaultdict
 from dataclasses import asdict
@@ -24,6 +27,7 @@ from shapely.strtree import STRtree
 
 
 def build_map(mesh_path, config, output):
+    """读取 Mesh，分类可用朝向并合并多边形、生成通道，保存两份地图产物并返回统计。"""
     started = time.monotonic()
     blocks, trajectory = read_mesh(mesh_path)
     if not blocks:
@@ -107,6 +111,7 @@ def build_map(mesh_path, config, output):
 
 
 def main():
+    """解析 Mesh 和输出路径，合并同目录地形参数后启动地图构建。"""
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('mesh', type=Path)
     p.add_argument('--output', type=Path)

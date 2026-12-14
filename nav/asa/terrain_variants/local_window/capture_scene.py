@@ -1,4 +1,7 @@
-"""Bounded diagnostic capture; subscribes only, no robot commands."""
+"""只读采集诊断场景，把收到的 Mesh、相机和定位数据保存供离线回放。
+
+Bounded diagnostic capture; subscribes only, no robot commands.
+"""
 import time
 from collections import deque
 import numpy as np
@@ -24,6 +27,7 @@ odom = None
 last_stamp = -1.
 
 def mesh(msg):
+    """接收并维护诊断窗口内的增量网格块。"""
     if msg.clear:
         blocks.clear()
     for index,block in zip(msg.block_indices,msg.blocks):
@@ -34,10 +38,12 @@ def mesh(msg):
             blocks.pop(key,None)
 
 def camera(msg):
+    """缓存最近的相机数据，便于查看采集时的场景。"""
     global info
     info=msg
 
 def position(msg):
+    """缓存最近的机器人位姿，供截取和回放时定位对应区域。"""
     global odom
     odom=msg
 

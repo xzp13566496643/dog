@@ -1,4 +1,6 @@
-"""Conservative, multi-span geometry checks. No ROS or robot control dependency.
+"""保守的多层地形几何与深度净空检查，保留未知状态和已观测自由空间的区别。
+
+Conservative, multi-span geometry checks. No ROS or robot control dependency.
 
 Mesh coordinates are world coordinates, z-up. Free-space observations are
 separate from mesh occupancy: absence of a triangle never proves free space.
@@ -32,6 +34,7 @@ class Config:
     sweep_sample_deg: float = 1.0
 
     def __post_init__(self):
+        """校验旧版地形检查使用的网格、机身和观测参数范围。"""
         values = vars(self)
         if not all(math.isfinite(float(x)) for x in values.values()):
             raise ValueError('Non-finite geometry parameter')
@@ -58,7 +61,10 @@ class Surface:
 
 
 def clip_triangle(triangle, axis, boundary, keep_above):
-    """Clip a 3D polygon against a vertical plane, preserving heights."""
+    """沿指定坐标平面裁剪三角形，输出保留一侧的点。
+
+    Clip a 3D polygon against a vertical plane, preserving heights.
+    """
     result = []
     if len(triangle) == 0:
         return result
@@ -76,7 +82,9 @@ def clip_triangle(triangle, axis, boundary, keep_above):
 
 
 def rasterize(vertices, triangles, config):
-    """All triangles contribute collision intervals; only upward faces support.
+    """将三角面投到水平格并保留其高度、支撑与覆盖记录。
+
+    All triangles contribute collision intervals; only upward faces support.
 
     Exact XY clipping, not centroids. Polygon union later prevents duplicate or
     overlapping triangles from filling a genuinely missing piece of ground.
@@ -119,7 +127,9 @@ def rasterize(vertices, triangles, config):
 
 
 def classify_support_batch(patch_groups, cells, config):
-    """Same support checks as the scalar reference, with batched GEOS/NumPy.
+    """批量判定同一格中不同表面片段能否作为足底支撑。
+
+    Same support checks as the scalar reference, with batched GEOS/NumPy.
 
     Avoid thousands of Python/native/GIL transitions while ROS receives data.
     Batches are bounded by the caller to cap ragged polygon padding memory.
@@ -184,6 +194,7 @@ def classify_support_batch(patch_groups, cells, config):
 
 class Terrain:
     def __init__(self, config=Config()):
+        """创建地形缓存、栅格配置与增量分块记录。"""
         self.config = config
         self.blocks = {}
         self.by_cell = defaultdict(dict)
@@ -191,12 +202,14 @@ class Terrain:
         self.dirty = set()
 
     def clear(self):
+        """清空全部网格块、栅格记录和待更新标记。"""
         self.blocks.clear()
         self.by_cell.clear()
         self.columns.clear()
         self.dirty.clear()
 
     def replace_block(self, key, records):
+        """替换或删除指定来源块的地形记录，标记受影响格子。"""
         for cell in self.blocks.pop(key, {}):
             self.by_cell[cell].pop(key, None)
             self.dirty.add(cell)
@@ -209,6 +222,7 @@ class Terrain:
                 self.dirty.add(cell)
 
     def rebuild(self):
+        """批量重建受更新影响的格子和多层表面。"""
         patch_groups, candidates = [], []
         half = self.config.vertical_resolution/2
         for cell in self.dirty:
@@ -244,7 +258,10 @@ class Terrain:
         self.dirty.clear()
 
     def rebuild_reference(self):
-        """Scalar oracle retained for batch implementation regression tests."""
+        """用逐格参考实现重建地形，供对照批处理结果。
+
+        Scalar oracle retained for batch implementation regression tests.
+        """
         for cell in self.dirty:
             records = [rec for group in self.by_cell.get(cell, {}).values() for rec in group]
             records.sort(key=lambda rec: rec[0])
@@ -307,6 +324,7 @@ class Terrain:
         self.dirty.clear()
 
     def local_surfaces(self, x, y, radius):
+        """返回机器人附近检查半径内的候选表面。"""
         r = self.config.resolution
         return [s for cell, spans in sorted(self.columns.items())
                 if abs((cell[0]+.5)*r-x) <= radius and abs((cell[1]+.5)*r-y) <= radius
@@ -314,7 +332,9 @@ class Terrain:
 
 
 def footprint_masks(config):
-    """Rasterized swept rectangles including *all intersecting grid cells*.
+    """按朝向离散化机体足迹和转向扫掠需要检查的格子。
+
+    Rasterized swept rectangles including *all intersecting grid cells*.
 
     The sampled rotation union is inflated by the maximum intermediate vertex
     displacement R*delta_angle/2. Thus angular sampling cannot miss a corner
@@ -368,7 +388,9 @@ def footprint_masks(config):
 
 
 def evaluate(surfaces, config, masks, observed_tops, diagnostics=None, *, native=True):
-    """Return geometry-only and observed-free yaw bitmasks per span.
+    """综合表面、足迹和已有净空观测，计算各朝向可行性。
+
+    Return geometry-only and observed-free yaw bitmasks per span.
 
     Unknown support is blocked for both. Unobserved body volume may pass the
     geometry-only test, but can never pass the observed-free test.
@@ -437,7 +459,9 @@ def evaluate(surfaces, config, masks, observed_tops, diagnostics=None, *, native
 
 
 def geometry_display_state(geometry_mask, unknown_support_mask, yaw_bins, valid=True):
-    """0=safe all yaw, 1=restricted yaw, 2=reject, 3=unknown, 4=stale.
+    """把几何掩码、未知支撑和有效性转换为显示状态。
+
+    0=safe all yaw, 1=restricted yaw, 2=reject, 3=unknown, 4=stale.
 
     Depth/free-space observations deliberately do not participate in this
     Mesh-based classification. All channels include their continuous sweep.
@@ -452,7 +476,9 @@ def geometry_display_state(geometry_mask, unknown_support_mask, yaw_bins, valid=
 
 
 def invalidate_occupied_evidence(evidence, terrain, dirty):
-    """Keep observations across mesh refreshes except newly occupied voxels.
+    """对新网格占用的位置撤销之前保存的自由空间证据。
+
+    Keep observations across mesh refreshes except newly occupied voxels.
 
     Occupancy includes every face (not only floor patches), dilated by half
     a vertical voxel. Deleted support still fails the separate footprint test.
@@ -475,7 +501,10 @@ def invalidate_occupied_evidence(evidence, terrain, dirty):
 
 
 def required_free_keys(surfaces, config):
-    """Query body-height columns plus an allowance for local sloping support."""
+    """列出为了证明候选地面上方净空而需要观测的体素。
+
+    Query body-height columns plus an allowance for local sloping support.
+    """
     dz = config.vertical_resolution
     result = set()
     top_extra = config.height + config.top_margin + config.length*math.tan(math.radians(config.max_slope_deg))
@@ -489,7 +518,9 @@ def required_free_keys(surfaces, config):
 
 
 def certify_free(keys, depth, intrinsics, world_to_camera, config, depth_margin=.04, max_range=4.0):
-    """Conservatively certify complete navigation voxels from one depth frame.
+    """用深度图和相机变换验证整块体素是否处于已观测自由空间。
+
+    Conservatively certify complete navigation voxels from one depth frame.
 
     All eight corners must project into the image and lie in front of every
     depth pixel in an enclosing image rectangle. Invalid depth and image
@@ -521,6 +552,7 @@ def certify_free(keys, depth, intrinsics, world_to_camera, config, depth_margin=
 
 
 def observed_clearance_tops(surfaces, evidence, config, now, ttl):
+    """根据连续且未过期的深度证据计算各候选面的净空上界。"""
     dz = config.vertical_resolution
     tops = []
     for s in surfaces:

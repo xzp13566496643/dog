@@ -1,3 +1,5 @@
+"""测试离边界软代价、绿色区域偏好和路径代价梯度。"""
+
 import unittest
 import tempfile
 from pathlib import Path
@@ -7,11 +9,13 @@ from clearance import ClearancePreference
 
 
 def field(cells):
+    """构造测试用通行状态和掩码，供数值用例读取。"""
     return ClearancePreference([dict(cells=cells)], SimpleNamespace(resolution=.1, vertical_resolution=.01, max_step=.2))
 
 
 class ClearanceTests(unittest.TestCase):
     def test_green_preference_uses_display_masks_and_preserves_height(self):
+        """验证区域偏好沿用显示掩码并区分不同楼层。"""
         cells=np.array([[x,y,z] for z in (0,300) for x in range(20) for y in range(10)])
         states=np.zeros((len(cells),4,6));states[:,:,5]=np.pi/8
         # Lower floor: yellow/red bottom half; upper floor entirely green.
@@ -34,12 +38,14 @@ class ClearanceTests(unittest.TestCase):
                 self.assertAlmostEqual(gradient[0,axis],numeric[0],places=5)
 
     def test_tread_and_polygon_seams_do_not_repulse_path(self):
+        """验证相邻踏面和人工多边形接缝不会被当成障碍边界。"""
         cells = [[x, y, 0 if x < 10 else 15] for x in range(20) for y in range(10)]
         c = field(cells)
         self.assertGreater(c.distances([[1., .5, .15]])[0], .49)
         self.assertLess(c.distances([[1., .02, .15]])[0], .03)
 
     def test_stacked_floor_cannot_fill_a_lower_floor_hole(self):
+        """验证上层地板不会填补下层同一 XY 的洞。"""
         cells = [[x, y, 0] for x in range(20) for y in range(10) if x != 10]
         cells += [[x, y, 300] for x in range(20) for y in range(10)]
         c = field(cells)
@@ -47,6 +53,7 @@ class ClearanceTests(unittest.TestCase):
         self.assertGreater(c.distances([[1., .5, 3.]])[0], .49)
 
     def test_segment_interior_and_turn_location_are_penalized(self):
+        """验证线段内部和原地转向位置同样受边界代价影响。"""
         cells = [[x, y, 0] for x in range(40) for y in range(20)
                  if not (18 <= x <= 21 and y < 10)]
         c = field(cells)
@@ -57,6 +64,7 @@ class ClearanceTests(unittest.TestCase):
         self.assertGreater(c.edge_factors(turns, turns)[0], c.edge_factors(turns, turns)[1])
 
     def test_string_objective_gradient(self):
+        """把路径代价的解析梯度与数值差分对比。"""
         c = field([[x,y,0] for x in range(30) for y in range(10)])
         p = np.array([[.351,.131,.012],[1.337,.193,.019],[2.513,.122,.008]])
         _, grad = c.objective(p)

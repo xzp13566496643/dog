@@ -1,9 +1,13 @@
-"""Global historical graph export in a process isolated from real-time ROS I/O."""
+"""在独立工作进程导出历史全局导航图，不让重计算阻塞实时 ROS 回调。
+
+Global historical graph export in a process isolated from real-time ROS I/O.
+"""
 import json
 import os
 
 
 def lower_priority():
+    """降低导出工作进程的调度优先级。"""
     os.nice(5)
     # Keep historical graph validation from competing with the three real-time
     # classifier threads and the LiDAR/mapper processes.
@@ -15,6 +19,7 @@ def lower_priority():
 
 
 def export_document(config, results, generation, revision, metadata, pose_graph_context=None):
+    """将已完成的分块及元数据组装成历史导航图文档。"""
     from paper_pipeline import Engine
     from replay_paper import json_safe
     # snapshot only consumes the completed results and configuration. Never

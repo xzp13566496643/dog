@@ -1,3 +1,5 @@
+// 原生栅格化与净空辅助算法。把三角面写入格子，并将高度区间整理为地面记录。
+
 #include <algorithm>
 #include <cmath>
 #include <climits>
@@ -10,6 +12,7 @@
 
 struct V { double x, y, z; };
 
+// 按指定坐标平面裁剪三角形或多边形顶点序列。
 static std::vector<V> clip(const std::vector<V>& in, int axis, double bound, bool above) {
   std::vector<V> out;
   if (in.empty()) return out;
@@ -30,7 +33,7 @@ static std::vector<V> clip(const std::vector<V>& in, int axis, double bound, boo
   return out;
 }
 
-extern "C" int raster(const double* vertices, size_t nv, const int64_t* indices,
+extern "C" /* 按水平分辨率栅格化三角面，输出带高度、覆盖和支撑属性的记录。 */ int raster(const double* vertices, size_t nv, const int64_t* indices,
                      size_t nt, double res, double slope_cos, Record** result, size_t* count) {
   *result=nullptr; *count=0;
   try {
@@ -91,14 +94,14 @@ extern "C" int raster(const double* vertices, size_t nv, const int64_t* indices,
     return 0;
   } catch (...) { std::free(*result); *result=nullptr; *count=0; return -1; }
 }
-extern "C" void free_records(Record* records) { std::free(records); }
+extern "C" /* 释放栅格化返回的记录数组。 */ void free_records(Record* records) { std::free(records); }
 
 // Merge raster records into the integer vertical spans consumed by the paper
 // pipeline.  This intentionally mirrors paper_pipeline.voxelize exactly:
 // floor(lo/dz+1e-6), ceil(hi/dz-1e-6), touching intervals merge, and an equal
 // top height ORs the support flag.  It avoids crossing the Python/native ABI
 // for every clipped triangle while retaining all collision intervals.
-extern "C" int merge_mixed_records(const Record* records, size_t record_count,
+extern "C" /* 合并普通面记录和已合并区间，生成可用于地面查询的量化记录。 */ int merge_mixed_records(const Record* records, size_t record_count,
                                       const SpanRecord* cached,size_t cached_count,
                                       double dz, double height,
                                       SpanRecord** result, size_t* count) {
@@ -194,12 +197,12 @@ extern "C" int merge_mixed_records(const Record* records, size_t record_count,
   }
 }
 
-extern "C" int merge_raster_records(const Record* records,size_t record_count,
+extern "C" /* 把未经预合并的栅格记录合并为候选地面。 */ int merge_raster_records(const Record* records,size_t record_count,
     double dz,double height,SpanRecord** result,size_t* count) {
   return merge_mixed_records(records,record_count,nullptr,0,dz,height,result,count);
 }
 
-extern "C" int raster_spans(const double* vertices, size_t nv,
+extern "C" /* 直接由顶点与三角面索引生成候选地面记录。 */ int raster_spans(const double* vertices, size_t nv,
                               const int64_t* indices, size_t nt,
                               double res, double slope_cos, double dz,
                               double height, SpanRecord** result, size_t* count) {
@@ -214,10 +217,10 @@ extern "C" int raster_spans(const double* vertices, size_t nv,
   return code;
 }
 
-extern "C" void free_span_records(SpanRecord* records) { std::free(records); }
+extern "C" /* 释放候选地面查询返回的数组。 */ void free_span_records(SpanRecord* records) { std::free(records); }
 
 // Inclusive, exact projected pixel rectangles. No rounded square expansion.
-extern "C" void rectangles_clear(const float* depth, int h, int w,
+extern "C" /* 批量判断深度图中的矩形区域是否满足净空阈值。 */ void rectangles_clear(const float* depth, int h, int w,
                                   const int64_t* lo, const int64_t* hi,
                                   const double* threshold, size_t count, uint8_t* clear) {
   for (size_t i=0;i<count;++i) {
@@ -232,7 +235,7 @@ extern "C" void rectangles_clear(const float* depth, int h, int w,
   }
 }
 
-extern "C" void evaluate_mask(size_t n, const int64_t* neighbors, const uint8_t* missing,
+extern "C" /* 按地面邻接、遮挡和占用信息计算可行朝向位掩码。 */ void evaluate_mask(size_t n, const int64_t* neighbors, const uint8_t* missing,
  const double* z, const double* ceiling, const double* known, const uint8_t* covered,
  const int64_t* parents, const int64_t* directions, size_t length,
  const int64_t* checks, size_t check_count, double height, uint64_t bit,

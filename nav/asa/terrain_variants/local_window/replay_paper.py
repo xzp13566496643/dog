@@ -1,7 +1,8 @@
-"""Replay captured nvblox meshes through the paper-guided pipeline, without ROS.
+"""离线回放捕获的 Mesh，运行多层地形分类并导出或绘制结果。
 
-Example: PYTHONPATH=/tmp/se2-terrain-deps python3 replay_paper.py \
-    scene_current_no_green.npz --output-dir /tmp/se2-paper-replay --plot
+Replay captured nvblox meshes through the paper-guided pipeline, without ROS.
+
+Example: PYTHONPATH=/tmp/se2-terrain-deps python3 replay_paper.py     scene_current_no_green.npz --output-dir /tmp/se2-paper-replay --plot
 
 Only captured mesh arrays are consumed. Depth frames and legacy support
 diagnostics deliberately do not participate in navigation classification.
@@ -21,7 +22,10 @@ from paper_pipeline import Config, Engine
 
 
 def json_safe(value):
-    """Represent unbounded ceilings as JSON null; never emit NaN/Infinity."""
+    """递归转换字典、序列和数值，使结果可以用标准 JSON 写出。
+
+    Represent unbounded ceilings as JSON null; never emit NaN/Infinity.
+    """
     if isinstance(value, dict):
         return {str(key): json_safe(item) for key, item in value.items()}
     if isinstance(value, (list, tuple, np.ndarray)):
@@ -36,6 +40,7 @@ def json_safe(value):
 
 
 def load_mesh(path):
+    """从捕获文件读取 Mesh 顶点、三角面和分块信息。"""
     with np.load(path, allow_pickle=False) as archive:
         vertices = np.asarray(archive['vertices'], dtype=np.float64)
         triangles = np.asarray(archive['triangles'], dtype=np.int64)
@@ -54,6 +59,7 @@ def load_mesh(path):
 
 
 def plot_scene(vertices, triangles, snapshot, output):
+    """把网格和分类快照绘制为便于对照的离线图片。"""
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -81,6 +87,7 @@ def plot_scene(vertices, triangles, snapshot, output):
 
 
 def replay(path, config, batch_slabs=4, quiet=False):
+    """运行离线地形分类，处理所有分块后返回通行结果快照。"""
     started = time.perf_counter()
     vertices, triangles, blocks = load_mesh(path)
     engine = Engine(config)
@@ -125,6 +132,7 @@ def replay(path, config, batch_slabs=4, quiet=False):
 
 
 def main():
+    """解析样本、配置和输出选项，执行回放和可选绘图。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('scenes', nargs='*', help='NPZ captures; default: scene*.npz beside this script')
     parser.add_argument('--batch-slabs', type=int, default=4)

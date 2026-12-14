@@ -1,4 +1,7 @@
-"""Compact native A* with lazy checks against the same SE(2) representation."""
+"""把 ASA 图整理为 CSR，调用原生 A*，并按需验证候选位姿和运动边。
+
+Compact native A* with lazy checks against the same SE(2) representation.
+"""
 import ctypes
 import hashlib
 import math
@@ -17,6 +20,7 @@ class NativeGraph(ctypes.Structure):
 
 class Search:
     def __init__(self, planner):
+        """加载 astar.so，初始化 C 接口、图状态和校验缓存。"""
         self.p = planner
         self.stride = planner.bins+1
         self.library = ctypes.CDLL(str(Path(__file__).with_name('astar.so')))
@@ -35,10 +39,13 @@ class Search:
         self.cache_key = None
         self.saved_counts = (0,0)
 
+    # 把位置与朝向槽编码成传给原生图的整数节点编号。
     def encode(self,node):return node[0]*self.stride+node[1]+1
+    # 将原生节点编号还原成位置与朝向槽。
     def decode(self,node):return int(node)//self.stride,int(node)%self.stride-1
 
     def topology(self, groups, extra, include):
+        """列出候选位置间的拓扑连接，包含额外连接并应用区域限制。"""
         p=self.p; pairs=[];position_pairs=set()
         for ids in groups:
             ids=list(ids)
@@ -54,6 +61,7 @@ class Search:
         return pairs
 
     def rotations(self, pids):
+        """列出同一个位置上可尝试的转向连接。"""
         p=self.p; pairs=[]
         for pid in pids:
             for yaw in p.angles[pid]:
@@ -63,7 +71,10 @@ class Search:
         return pairs
 
     def assemble(self, pairs, pids, n):
-        """Sort scalar edge keys, not millions of two-column records."""
+        """将平移和转向连接整理成指定大小的加权 CSR 图。
+
+        Sort scalar edge keys, not millions of two-column records.
+        """
         p=self.p
         pair=np.asarray(pairs,dtype=np.int64).reshape(-1,2)
         keys=np.unique(np.r_[pair[:,0]*n+pair[:,1],pair[:,1]*n+pair[:,0]])
@@ -87,7 +98,10 @@ class Search:
         return pair,coords,np.ascontiguousarray(cost),offsets,np.ascontiguousarray(pair[:,1])
 
     def prepare(self):
-        """Immutable map topology, coordinates and costs, prepared before clicks."""
+        """构建静态图并加载与当前地图匹配的验证缓存。
+
+        Immutable map topology, coordinates and costs, prepared before clicks.
+        """
         p=self.p;base=p.base_positions
         if self.base_graph is None:
             self.base_pairs=self.topology(([i for i in ids if i<base] for ids in p.region_positions.values()),p.extra,
@@ -100,7 +114,10 @@ class Search:
             self.load_certificates()
 
     def load_certificates(self):
-        """Certificates belong to exact map/pose/checker content, never a robot pose."""
+        """按地图内容构造缓存键，读取可复用的位姿及边校验结果。
+
+        Certificates belong to exact map/pose/checker content, never a robot pose.
+        """
         from geometry import CORE
         digest=hashlib.sha256(self.base_graph[1].tobytes())
         paths=[self.p.directory/'navmesh.json',self.p.directory/'field.npz']
@@ -116,6 +133,7 @@ class Search:
                 nodes=data['nodes'];edges=data['edges']
                 if nodes.ndim!=2 or nodes.shape[1]!=3 or edges.ndim!=2 or edges.shape[1]!=5:return
                 def valid(pid,yaw):
+                    """判断缓存中的位置与朝向编号是否仍对应当前静态图。"""
                     return 0<=pid<self.p.base_positions and yaw in self.p.angles[pid]
                 poses={};checks={}
                 for pid,yaw,ok in nodes.tolist():
@@ -131,6 +149,7 @@ class Search:
 
     def save_certificates(self):
         # Called after query vertices/caches have been removed in Planner.finally.
+        """将静态位姿和边的校验结果写入运行目录，临时查询节点不入缓存。"""
         counts=(len(self.pose_cache),len(self.p.edge_cache))
         if self.cache_key is None or counts==self.saved_counts:return
         path=None
@@ -149,11 +168,13 @@ class Search:
 
     @staticmethod
     def reverse(graph):
+        """返回边方向反转后的 CSR 图，供反向距离计算。"""
         _,coords,cost,offsets,target=graph
         matrix=csr_matrix((cost,target,offsets),shape=(len(coords),len(coords))).transpose().tocsr()
         return (np.asarray(matrix.indptr,dtype=np.int64),np.asarray(matrix.indices,dtype=np.int64),matrix.data)
 
     def graphs(self, chain):
+        """为当前查询组装基础静态图和临时起终点连接。"""
         p=self.p;base=p.base_positions;n=len(p.positions)*self.stride
         if chain is not None:
             pairs=self.topology(([a,b] for a,targets in chain.items() for b in targets),{},lambda a,b:True)
@@ -175,6 +196,7 @@ class Search:
         return [self.base_graph,delta],[self.base_reverse,self.reverse(delta)],coords
 
     def run(self,start,goals,chain,timeout):
+        """运行 A* 并按需校验搜索路径，屏蔽不可行节点或边后重试。"""
         from planner import NoPath
         began=time.monotonic();p=self.p
         graphs,reverse,coords=self.graphs(chain)
@@ -197,6 +219,7 @@ class Search:
         native=(NativeGraph*len(graphs))(*(NativeGraph(len(o)-1,o.ctypes.data,t.ctypes.data,c.ctypes.data,b.ctypes.data)
             for (_,_,c,o,t),b in zip(graphs,blocked_edges)))
         def block(u,v):
+            """记录本次搜索中不能使用的一对相邻搜索状态。"""
             for (_,_,_,offsets,target),blocked in zip(graphs,blocked_edges):
                 if u+1>=len(offsets):continue
                 index=offsets[u]+np.searchsorted(target[offsets[u]:offsets[u+1]],v)

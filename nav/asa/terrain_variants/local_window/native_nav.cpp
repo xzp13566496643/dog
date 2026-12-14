@@ -1,3 +1,5 @@
+// 对指定候选格运行原生足迹检查及边界距离计算，返回各格允许的朝向。
+
 // Exact layered connectivity, boundary distance and swept yaw masks in one call.
 // Query halo participates in connectivity; only requested core roots are tested.
 #include <algorithm>
@@ -11,7 +13,7 @@
 extern "C" int span_neighbors(size_t, const int64_t*, const double*, const double*,
     const uint8_t*, const uint8_t*, double, double, int64_t*, uint8_t*, int32_t*, int64_t*);
 
-extern "C" int classify_selected(size_t n, const int64_t* xy, const double* z,
+extern "C" /* 使用完整的周围地形上下文分类指定候选，计算朝向掩码、距离和原因。 */ int classify_selected(size_t n, const int64_t* xy, const double* z,
     const double* roof, const uint8_t* walk, const uint8_t* slope,
     double step, double height, double resolution, double radius, uint64_t full,
     const int64_t* roots, size_t root_count,

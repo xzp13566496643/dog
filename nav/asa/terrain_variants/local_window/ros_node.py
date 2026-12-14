@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Independent read-only ROS2 terrain diagnostics; never sends robot commands."""
+"""早期地形诊断的 ROS 节点。读取 Mesh、深度和位姿以发布通行证据，不发送控制指令。
+
+Independent read-only ROS2 terrain diagnostics; never sends robot commands.
+"""
 import json
 import math
 import struct
@@ -31,6 +34,7 @@ from fast_raster import rasterize, rasterize_blocks
 
 
 def transform_matrix(tf):
+    """将 ROS TF 的平移和四元数转换成齐次变换矩阵。"""
     q = tf.rotation
     x,y,z,w = q.x,q.y,q.z,q.w
     norm = math.sqrt(x*x+y*y+z*z+w*w)
@@ -47,6 +51,7 @@ def transform_matrix(tf):
 
 class TerrainNode(Node):
     def __init__(self):
+        """配置相机、网格和定位订阅，并初始化通行检查和显示输出。"""
         super().__init__('se2_terrain_check')
         defaults = Config()
         for field in fields(Config):
@@ -113,6 +118,7 @@ class TerrainNode(Node):
 
     def parameters_changed(self, parameters):
         # Geometry changes require a rebuild, not a silent parameter-only edit.
+        """校验并应用运行中的地形参数修改。"""
         for p in parameters:
             if p.name != 'selected_yaw_deg':
                 return SetParametersResult(successful=False,reason='Restart node to rebuild geometry parameters')
@@ -121,14 +127,17 @@ class TerrainNode(Node):
         return SetParametersResult(successful=True)
 
     def on_info(self,msg):
+        """从相机信息消息更新深度投影所需的内参。"""
         self.info = msg
 
     def on_depth(self,msg):
+        """缓存最新的深度帧和时间戳。"""
         self.depth = msg
         self.depth_queue.append(msg)
         self.depth_received = time.monotonic()
 
     def on_odom(self,msg):
+        """更新检查窗口需要的机器人位姿。"""
         if msg.header.frame_id != self.frame:
             self.frame_rejects += 1
             return
@@ -136,6 +145,7 @@ class TerrainNode(Node):
         self.odom_received = time.monotonic()
 
     def on_mesh(self,msg):
+        """处理收到网格消息的 ROS 回调入口。"""
         if msg.header.frame_id != self.frame:
             self.frame_rejects += 1
             return
@@ -159,6 +169,7 @@ class TerrainNode(Node):
 
     def receive_mesh(self,msg):
         # I/O only. Geometry/map-reset mutation remains on the compute thread.
+        """验证 Mesh 消息、保存待应用的增量，并处理删除和重置。"""
         if msg.header.frame_id != self.frame:
             self.frame_rejects += 1
             return
@@ -171,6 +182,7 @@ class TerrainNode(Node):
         self.mesh_received = time.monotonic()
 
     def consume_blocks(self):
+        """把排队的网格块变更应用到地形缓存。"""
         started = time.monotonic()
         processed = 0
         skipped = 0
@@ -214,6 +226,7 @@ class TerrainNode(Node):
         return processed
 
     def observe(self,surfaces,now):
+        """用当前深度和相机位姿验证候选格的可见净空。"""
         info = self.info
         if not self.depth_queue or info is None:
             raise ValueError('Waiting for depth and CameraInfo')
@@ -269,6 +282,7 @@ class TerrainNode(Node):
         return count
 
     def tick(self):
+        """处理一次局部通行检查并发布状态。"""
         started = time.monotonic()
         with self.mesh_inbox_lock:
             incoming = list(self.mesh_inbox)
@@ -360,6 +374,7 @@ class TerrainNode(Node):
             self.get_logger().info('HEALTH '+json.dumps(status))
 
     def publish(self,surfaces,tops,geom,verified,visible,selected,errors,unknown_support):
+        """把几何可行性、深度可验证性和诊断结果发布给查看端。"""
         stamp = self.get_clock().now().to_msg()
         markers = MarkerArray()
         colors = [(0.15,.9,.25,.9),(1.,.65,.05,.8),(.95,.15,.15,.7),(.5,.5,.5,.5),(.7,.35,.95,.6)]
@@ -425,6 +440,7 @@ class TerrainNode(Node):
 def main():
     # Small native batches release the GIL frequently. Bound the competing
     # Python receiver's timeslice so each return does not incur a 5 ms delay.
+    """初始化 ROS 并运行只读地形诊断节点。"""
     sys.setswitchinterval(.001)
     rclpy.init()
     node = TerrainNode()

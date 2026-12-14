@@ -1,4 +1,6 @@
-"""Native quantized span extraction for :mod:`paper_pipeline`.
+"""把分块网格栅格化、竖直区间合并和地面邻接查询交给原生库。
+
+Native quantized span extraction for :mod:`paper_pipeline`.
 
 The C++ merger has the same interval arithmetic and equal-top support rule as
 ``paper_pipeline.voxelize``.  Returned records are copies of native memory;
@@ -40,7 +42,10 @@ _lib.span_neighbors.restype = ctypes.c_int
 
 
 def batch_mesh_spans(blocks, low, high, resolution, dz, slope, height):
-    """Cached triangle BVH query/raster/merge under one released GIL."""
+    """将多个网格块批量查询为同一区域的候选地面记录。
+
+    Cached triangle BVH query/raster/merge under one released GIL.
+    """
     fn=_lib.bvh_mesh_spans
     fn.argtypes=([ctypes.c_size_t]+[ctypes.c_void_p]*7+[ctypes.c_double]*4+
                  [ctypes.POINTER(ctypes.c_void_p),ctypes.POINTER(ctypes.c_size_t),ctypes.c_void_p])
@@ -64,6 +69,7 @@ def batch_mesh_spans(blocks, low, high, resolution, dz, slope, height):
 
 
 def span_neighbors(xy, z, roofs, walk, slopes, step, height):
+    """按地面高度、净空和最大台阶建立各列之间的邻接关系。"""
     xy = np.ascontiguousarray(xy, dtype=np.int64).reshape(-1, 2)
     n = len(xy)
     z, roofs = [np.ascontiguousarray(a, dtype=np.float64) for a in (z, roofs)]
@@ -83,6 +89,7 @@ def span_neighbors(xy, z, roofs, walk, slopes, step, height):
 
 
 def raster_records(vertices, triangles, resolution, slope_cos):
+    """将三角面投到水平格，并读取其原生栅格记录。"""
     from fast_raster import _lib as raster_lib, _dtype
     pointer, count = ctypes.c_void_p(), ctypes.c_size_t()
     code = raster_lib.raster(vertices.ctypes.data, len(vertices), triangles.ctypes.data,
@@ -100,6 +107,7 @@ def raster_records(vertices, triangles, resolution, slope_cos):
 
 
 def merge_records(records, vertical_resolution, height):
+    """把栅格面的竖直记录合并成候选地面及顶棚记录。"""
     from fast_raster import _dtype
     records = np.ascontiguousarray(records, dtype=_dtype)
     pointer, count = ctypes.c_void_p(), ctypes.c_size_t()
@@ -118,7 +126,9 @@ def merge_records(records, vertical_resolution, height):
 
 def voxel_spans(vertices, triangles, resolution, vertical_resolution,
                 slope_cos, height):
-    """Return quantized occupied columns as an aligned structured ndarray.
+    """将三角面直接转换为量化后的竖直候选地面。
+
+    Return quantized occupied columns as an aligned structured ndarray.
 
     Fields are ``ix, iy, lo, hi, ceiling, slope_ok, walkable``.  ``lo/hi``
     and ``ceiling`` are integer vertical indices, with ``ceiling=INT64_MAX``
@@ -154,7 +164,10 @@ def voxel_spans(vertices, triangles, resolution, vertical_resolution,
 
 
 def span_values(records, vertical_resolution):
-    """Convert native records to ``(ix, iy, iz, z, ceiling, slope, walk)`` rows."""
+    """将结构化记录中的高度索引换算为米，恢复无限顶棚表示。
+
+    Convert native records to ``(ix, iy, iz, z, ceiling, slope, walk)`` rows.
+    """
     records = np.asarray(records, dtype=_span_dtype)
     dz = float(vertical_resolution)
     if not np.isfinite(dz) or dz <= 0:

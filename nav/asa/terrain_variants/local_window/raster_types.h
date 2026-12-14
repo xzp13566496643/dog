@@ -1,3 +1,5 @@
+// 声明原生栅格化记录及地面区间的共享数据布局，供多个 C++ 实现和绑定使用。
+
 #pragma once
 #include <cstdint>
 

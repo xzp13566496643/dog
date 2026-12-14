@@ -1,4 +1,7 @@
-"""Bounded read-only audit; raw Mesh transport and current checker results."""
+"""限时订阅实时 Mesh、状态和局部输出，写诊断记录而不参与规划或控制。
+
+Bounded read-only audit; raw Mesh transport and current checker results.
+"""
 import argparse
 import json
 import time
@@ -15,6 +18,7 @@ from mesh_wire import decode_mesh,mesh_summary
 
 
 def main():
+    """启动只读审计节点，订阅数据并在规定时间内写入报告。"""
     parser = argparse.ArgumentParser()
     parser.add_argument('--seconds', type=float, default=15.)
     parser.add_argument('--capture', default='/tmp/se2_mesh_wire.bin')
@@ -30,6 +34,7 @@ def main():
     journal=open(args.journal,'a',buffering=65536) if args.journal else None
     last_flush=time.monotonic()
     def record(kind,row):
+        """为指定类别积累一条诊断记录。"""
         nonlocal last_flush
         if journal is not None:
             journal.write(json.dumps(dict(kind=kind,received_at=time.monotonic(),data=row),separators=(',',':'))+'\n')
@@ -37,6 +42,7 @@ def main():
                 journal.flush();last_flush=time.monotonic()
 
     def mesh(raw):
+        """汇总收到的原生 Mesh 消息大小、块数和时间等信息。"""
         nonlocal largest
         arrivals.append(time.monotonic())
         mesh_samples.append(dict(received_at=arrivals[-1],**mesh_summary(raw)))
@@ -63,6 +69,7 @@ def main():
                                     wire_ms=wire_ms, deserialize_ms=deserialize_ms))
 
     def status(msg):
+        """保存局部地形检查器的状态消息。"""
         row=json.loads(msg.data)
         if 'metrics' in row:
             row['audit_received_at']=time.monotonic()
@@ -72,6 +79,7 @@ def main():
     node.create_subscription(Mesh, '/nvblox_node/mesh', mesh, 100, raw=True)
     node.create_subscription(String, '/se2_terrain/status', status, 10)
     def local(msg):
+        """记录局部输出，供对照 Mesh 输入和后续处理。"""
         row=json.loads(msg.data)
         if row.get('event')=='replace':
             # Empty invalidation/status heartbeats are deliberately excluded.

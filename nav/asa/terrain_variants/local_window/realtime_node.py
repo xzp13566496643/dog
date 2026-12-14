@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Fast local mask deltas; historical global NavMesh is a separate worker.
+"""实时局部通行更新节点。局部输出表示当前有效性，全局历史结果交给独立后台工作。
+
+Fast local mask deltas; historical global NavMesh is a separate worker.
 
 No robot commands. Local consumers must handle reset/invalidate/replace events;
 completed tiles have the same full-yaw checks as the paper pipeline. Global
@@ -40,6 +42,7 @@ class RealtimeNode(PaperNode):
     TUNABLE = {'max_slope_deg','max_step','height','top_margin','side_margin','length','width'}
 
     def __init__(self):
+        """创建实时网格订阅、本地输出和历史导出工作，初始化队列和代次状态。"""
         self.live_ready = False
         self.config_version = 0
         self.history_document = None
@@ -95,16 +98,19 @@ class RealtimeNode(PaperNode):
         self.live_ready = True
 
     def create_mesh_subscription(self):
+        """注册直接接收序列化 Mesh 数据的订阅。"""
         from nvblox_msgs.msg import Mesh, MeshBlock, Index3D
         check_schema(Mesh, MeshBlock, Index3D)
         self.io_node.create_subscription(Mesh, self.options['mesh_topic'],
                                          self.receive_serialized_mesh, 100, raw=True)
 
     def create_engine(self):
+        """创建用于当前参数的增量地形处理引擎。"""
         from paper_pipeline import Engine
         return Engine(self.config,native_mesh=True)
 
     def receive_serialized_mesh(self, raw):
+        """解码收到的原始 CDR Mesh，并转交增量处理。"""
         started = time.monotonic()
         try:
             msg = decode_mesh(raw)
@@ -122,6 +128,7 @@ class RealtimeNode(PaperNode):
                 source_age_ms=(self.get_clock().now().nanoseconds*1e-9-stamp)*1000)
 
     def parameters_changed(self, parameters):
+        """验证参数事务并触发相关分块重算。"""
         if not self.live_ready:
             return SetParametersResult(successful=True)
         try:
@@ -134,6 +141,7 @@ class RealtimeNode(PaperNode):
             return SetParametersResult(successful=False,reason=str(exc))
 
     def receive_mesh(self, msg, received=None):
+        """接收和合并每个块的新网格变化，记录来源与最早等待时间。"""
         received = time.monotonic() if received is None else received
         with self.lock:
             before = self.input_sequence
@@ -151,6 +159,7 @@ class RealtimeNode(PaperNode):
                                           self.input_sequence, stamp)
 
     def clear_outputs_locked(self, reason):
+        """在锁内撤销旧代次的输出，发布清空或失效结果。"""
         super().clear_outputs_locked(reason)
         self.display.archive()
         self.last_display = -math.inf
@@ -162,6 +171,7 @@ class RealtimeNode(PaperNode):
             self.local_markers_pub.publish(self.empty_markers())
 
     def local_markers(self, keys, invalidate=False):
+        """将指定分块变成局部更新或失效标记。"""
         markers = MarkerArray()
         # RViz uses the retained aggregate display by default. Building and
         # serializing hundreds of unused per-slab markers consumed main-loop
@@ -198,7 +208,9 @@ class RealtimeNode(PaperNode):
         return markers
 
     def publish_display(self, stale=False):
-        """Publish a self-contained retained view for late RViz subscribers.
+        """把显示缓存转换成当前的 RViz 标记快照并发布。
+
+        Publish a self-contained retained view for late RViz subscribers.
 
         Called under the epoch lock. Repeating this view is visualization only
         and does not increment local_events or publish a local_result event.
@@ -212,6 +224,7 @@ class RealtimeNode(PaperNode):
         stamp=self.get_clock().now().to_msg()
         modern='texture_resource' in Marker.get_fields_and_field_types()
         def render(names):
+            """为指定显示分组组装对应类别的标记。"""
             return cube_markers(self.frame,(stamp.sec,stamp.nanosec),
                 [(name,snapshot[name],colors[name]) for name in names],
                 self.config.resolution,self.config.vertical_resolution,modern)
@@ -220,6 +233,7 @@ class RealtimeNode(PaperNode):
         return {name: len(rows) for name, rows in snapshot.items()}
 
     def tick(self):
+        """推进一次局部增量计算，并发布已完成的替换与状态。"""
         started = time.monotonic()
         self.engine.current_position=self.odom_position
         with self.lock:
@@ -363,6 +377,7 @@ class RealtimeNode(PaperNode):
             self.last_status = now
 
     def global_loop(self):
+        """后台整理并导出历史全局地图，不阻塞局部更新。"""
         while not self.global_stop.is_set():
             with self.lock:
                 history,self.history_document=self.history_document,None
@@ -403,6 +418,7 @@ class RealtimeNode(PaperNode):
     def shutdown(self):
         # Join the writer before the final flush; both use the same atomic
         # temporary path and must never race during a service restart.
+        """停止订阅、处理线程和全局导出后台任务。"""
         self.global_stop.set()
         self.global_thread.join()
         self.export_pool.shutdown(wait=True)
@@ -417,6 +433,7 @@ class RealtimeNode(PaperNode):
 
 
 def main():
+    """初始化 ROS 并运行实时地形节点。"""
     rclpy.init()
     node = RealtimeNode()
     try:

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 上游离线流程。输入录包目录，先回放重建 Mesh，再用 build.py 生成静态导航地图。
 # Existing Jetson ROS/nvblox deployment; all artifacts belong to this bag.
 set -eo pipefail
 planner_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)

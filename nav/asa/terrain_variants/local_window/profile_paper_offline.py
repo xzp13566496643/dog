@@ -1,4 +1,7 @@
-"""Bounded, offline timing of an existing mesh; never starts ROS or devices."""
+"""对已有网格做限时离线性能分析，不启动 ROS、雷达或机器人。
+
+Bounded, offline timing of an existing mesh; never starts ROS or devices.
+"""
 import argparse
 from collections import defaultdict
 import json
@@ -12,13 +15,16 @@ from replay_paper import load_mesh, json_safe
 
 
 def run(path):
+    """载入指定场景并对地形分类各阶段计时。"""
     _, triangles, blocks = load_mesh(path)
     e = pipeline.Engine()
     times = defaultdict(float)
     counts = defaultdict(int)
 
     def timed(name, fn):
+        """给指定阶段包装计时函数。"""
         def inner(*args, **kwargs):
+            """调用并计时被包装的处理函数，记录实际运行耗时。"""
             before = time.perf_counter()
             result = fn(*args, **kwargs)
             times[name] += time.perf_counter()-before
@@ -55,6 +61,7 @@ def run(path):
 
 
 def main():
+    """解析运行限制和样本参数，执行离线测量。"""
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('scene')
     p.add_argument('--repeat', type=int, default=2)

@@ -1,4 +1,7 @@
-"""One bounded diagnostic run of the real node, no robot commands."""
+"""运行限时的实时地形性能检查，不下发任何机器人指令。
+
+One bounded diagnostic run of the real node, no robot commands.
+"""
 import cProfile
 import pstats
 import time
@@ -11,6 +14,7 @@ original=node.terrain.rebuild
 profile=cProfile.Profile()
 done=False
 def rebuild():
+    """记录第一次带待更新数据的重建耗时，之后透传原有重建。"""
     global done
     if node.terrain.dirty and not done:
         profile.runcall(original)

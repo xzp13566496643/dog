@@ -26,3 +26,5 @@ Common and NITROS components, including the GXF assets, retain their upstream li
 See the [Isaac ROS Common license](slam/nvblox/isaac_ros_common/LICENSE) and
 [NITROS license](slam/nvblox/isaac_ros_nitros/LICENSE). Other bundled components retain the
 licenses and notices shipped in their respective directories.
+
+- SCAN-Planner（Apache-2.0）使用 [ROS 2 社区移植](https://github.com/wuyi2121/SCAN-Planner/tree/d0b921c9b05a6d291d144d60882b2e0e88d2c0e0) 的规划源码，保存在 `nav/scan_planner`，保留原项目 LICENSE / NOTICE。

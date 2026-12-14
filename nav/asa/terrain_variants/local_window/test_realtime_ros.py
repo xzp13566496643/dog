@@ -1,3 +1,5 @@
+"""用替身节点测试实时通行输出的时序、过期、重置和历史显示。"""
+
 import json
 import queue
 import time
@@ -13,6 +15,7 @@ realtime = load_adapter('realtime_node.py', {'paper_node': adapter})
 
 
 def node():
+    """构造具有可控引擎和发布者的实时测试节点。"""
     n = make_node()
     n.__class__ = realtime.RealtimeNode
     n.engine = Engine()
@@ -39,6 +42,7 @@ def node():
 
 
 def delta(key=0, clear=False):
+    """创建表示单块增量或重置的测试 Mesh。"""
     m = mesh(key, clear=clear)
     m.header.stamp = Message(sec=10, nanosec=123)
     m.blocks[0].vertices = [Message(x=0., y=0., z=0.), Message(x=.3, y=0., z=0.),
@@ -48,6 +52,7 @@ def delta(key=0, clear=False):
 
 class RealtimeAdapterTests(unittest.TestCase):
     def test_local_publishes_before_global_and_idle_is_not_effective_output(self):
+        """验证局部结果先于历史全局输出，且空闲不计作更新。"""
         n = node()
         n.receive_mesh(delta())
         n.tick()
@@ -65,10 +70,12 @@ class RealtimeAdapterTests(unittest.TestCase):
         self.assertGreaterEqual(n.local_events, 1)
 
     def test_reset_during_compute_cannot_publish_previous_epoch(self):
+        """验证计算期间发生重置不能发布上一个地图代次的结果。"""
         n = node()
         n.receive_mesh(delta())
         original = n.engine.process
         def process(*args, **kwargs):
+            """在模拟处理时触发重置，再返回模拟完成的分块。"""
             result = original(*args, **kwargs)
             n.receive_mesh(delta(1, clear=True))
             return result
@@ -81,10 +88,12 @@ class RealtimeAdapterTests(unittest.TestCase):
         self.assertEqual(n.last_local['input_epoch'], 1)
 
     def test_newer_input_during_compute_is_not_labeled_current(self):
+        """验证处理中收到新输入时，旧结果不会被标为当前有效。"""
         n = node()
         n.receive_mesh(delta())
         original = n.engine.process
         def process(*args, **kwargs):
+            """在模拟处理时注入较新的输入，再让旧批次完成。"""
             result = original(*args, **kwargs)
             n.receive_mesh(delta(1))
             return result
@@ -95,6 +104,7 @@ class RealtimeAdapterTests(unittest.TestCase):
         self.assertEqual(n.last_local['input_sequence'], 1)
 
     def test_coalescing_keeps_earliest_wait_and_latest_timestamp(self):
+        """验证合并块更新保留最早等待和最新时间戳。"""
         n = node()
         n.receive_mesh(delta())
         first = n.receipts[(0, 0, 0)][0]
@@ -103,6 +113,7 @@ class RealtimeAdapterTests(unittest.TestCase):
         self.assertEqual(n.receipts[(0, 0, 0)][2], 2)
 
     def test_stale_or_failed_input_emits_invalid_status(self):
+        """验证过期或失败输入触发无效状态输出。"""
         n = node()
         n.compute_error = 'failed'
         n.tick()
@@ -110,6 +121,7 @@ class RealtimeAdapterTests(unittest.TestCase):
         self.assertTrue(status['compute_error'])
 
     def test_retained_display_survives_pending_and_replaces_deleted_cells(self):
+        """验证等待重算时可保留历史显示，删除后由空结果覆盖。"""
         n = node()
         key = (1, 0, 0)
         full = (1 << n.config.yaw_bins)-1
@@ -132,6 +144,7 @@ class RealtimeAdapterTests(unittest.TestCase):
         self.assertEqual(n.local_events, 0)
 
     def test_reset_removes_retained_display_and_stale_never_claims_current(self):
+        """验证重置清除历史标记，过期结果不会声称当前有效。"""
         n = node()
         n.display.replace([dict(key=[0, 0, 0], cells=[[0, 0, 1, (1 << 40)-1]])])
         n.publish_display(stale=True)

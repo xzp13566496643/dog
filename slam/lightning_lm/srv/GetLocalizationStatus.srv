@@ -1,0 +1,25 @@
+# Zero queries the latest request. Requests are scoped to the current process.
+uint64 request_id
+---
+uint8 REQUEST_NONE=0
+uint8 REQUEST_PENDING=1
+uint8 REQUEST_SUCCEEDED=2
+uint8 REQUEST_FAILED=3
+uint8 REQUEST_SUPERSEDED=4
+uint8 REQUEST_UNKNOWN=5
+uint8 TRACKING_IDLE=0
+uint8 TRACKING_INITIALIZING=1
+uint8 TRACKING_GOOD=2
+uint8 TRACKING_FOLLOWING_DR=3
+uint8 TRACKING_FAIL=4
+
+uint64 latest_request_id
+uint8 request_state
+uint8 tracking_state
+# Most recent actual scan-to-map match attempt for the current state.
+bool has_match
+bool match_accepted
+float64 match_sensor_time_sec
+# Monotonic host-clock age, or -1 if no match has been attempted.
+float64 match_age_sec
+float64 confidence

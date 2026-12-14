@@ -1,4 +1,7 @@
-"""Bounded read-only audit of local geometry and RViz marker payloads."""
+"""只读检查局部通行格、运行状态和 RViz 标记数据，不参与规划。
+
+Bounded read-only audit of local geometry and RViz marker payloads.
+"""
 import json
 import time
 from collections import Counter
@@ -15,6 +18,7 @@ report = dict(events=Counter(), counts=Counter(), statuses=[], markers={}, displ
               latencies=[], tiles={})
 
 def local(msg):
+    """抓取实时局部通行输出以统计更新和有效性。"""
     d = json.loads(msg.data)
     report['events'][d['event']] += 1
     if d['event'] == 'replace':
@@ -28,9 +32,11 @@ def local(msg):
             report['tiles'][str(slab['key'])] = dict(counts)
 
 def status(msg):
+    """记录检查器的状态消息。"""
     report['statuses'].append(json.loads(msg.data))
 
 def marker(msg):
+    """记录收到的 RViz 标记数量及内容摘要。"""
     for m in msg.markers:
         report['markers'][m.ns] = dict(type=m.type, action=m.action, points=len(m.points))
 
@@ -38,6 +44,7 @@ node.create_subscription(String, '/se2_navmesh/local_result', local, 100)
 node.create_subscription(String, '/se2_terrain/status', status, qos)
 node.create_subscription(MarkerArray, '/se2_navmesh/completed_markers', marker, qos)
 def view(msg, field):
+    """按命名空间汇总一组 RViz 标记，并写入报告的指定类别。"""
     report[field] = {m.ns: dict(type=m.type, action=m.action, points=len(m.points))
                      for m in msg.markers}
 node.create_subscription(MarkerArray, '/se2_navmesh/local_display',

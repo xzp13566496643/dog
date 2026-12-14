@@ -1,4 +1,7 @@
-"""Collect a bounded live smoke test without commanding the robot."""
+"""限时检查地形节点是否收到并产出有效结果，只记录状态和显示，不控制机器人。
+
+Collect a bounded live smoke test without commanding the robot.
+"""
 import argparse
 import json
 from pathlib import Path
@@ -11,6 +14,7 @@ from visualization_msgs.msg import MarkerArray
 
 
 def main():
+    """创建诊断订阅，限时收集节点状态、导航图和标记信息。"""
     parser = argparse.ArgumentParser()
     parser.add_argument('--seconds', type=float, default=20.)
     parser.add_argument('--output', default='/tmp/se2-paper-live.json')
@@ -23,10 +27,12 @@ def main():
     latest = {}
 
     def status(message):
+        """读取并记录地形处理状态。"""
         value = json.loads(message.data)
         report['status_samples'].append(value)
 
     def navmesh(message):
+        """读取已发布的导航图并提取数量或有效性摘要。"""
         value = json.loads(message.data)
         if 'polygons' not in value:
             return
@@ -41,6 +47,7 @@ def main():
         latest.update(value)
 
     def markers(message):
+        """记录收到的可视化标记，验证显示输出存在。"""
         report['marker_samples'].append([
             dict(ns=m.ns, id=m.id, action=m.action, points=len(m.points),
                  lifetime_sec=m.lifetime.sec, lifetime_nanosec=m.lifetime.nanosec)

@@ -1,4 +1,7 @@
-"""Compare the two-CSR native search with independent SciPy shortest paths."""
+"""把原生 A* 结果与 SciPy 的独立最短路径结果对照，验证剪枝和图叠加。
+
+Compare the two-CSR native search with independent SciPy shortest paths.
+"""
 import ctypes
 from types import SimpleNamespace
 import unittest
@@ -9,6 +12,7 @@ from search import NativeGraph, Search
 
 
 def view(matrix, blocked=None):
+    """将测试 CSR 和可选禁用边封装成原生搜索器使用的图视图。"""
     offsets=np.asarray(matrix.indptr,dtype=np.int64)
     target=np.asarray(matrix.indices,dtype=np.int64)
     costs=np.asarray(matrix.data,dtype=np.float64)
@@ -18,6 +22,7 @@ def view(matrix, blocked=None):
 
 class NativeSearchTests(unittest.TestCase):
     def test_overlay_lower_bound_and_collision_rejections_preserve_optimal_cost(self):
+        """验证动态图、启发式下界和碰撞拒绝没有改变最优代价。"""
         library=Search(SimpleNamespace(bins=4)).library
         for seed in range(20):
             rng=np.random.default_rng(seed);n=30;base=23

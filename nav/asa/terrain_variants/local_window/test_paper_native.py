@@ -1,3 +1,5 @@
+"""逐项对比原生和 Python 参考实现的栅格高度区间。"""
+
 import ctypes
 from collections import defaultdict
 import math
@@ -11,6 +13,7 @@ from fast_raster import _lib, _dtype
 
 
 def plane(x0, y0, x1, y1, z=0., slope=0., downward=False):
+    """生成可设高度、坡度和三角面朝向的小型平面网格。"""
     vertices = np.array([[x0, y0, z], [x1, y0, z + slope * (x1 - x0)],
                          [x1, y1, z + slope * (x1 - x0)], [x0, y1, z]])
     triangles = np.array([[0, 1, 2], [0, 2, 3]])
@@ -18,6 +21,7 @@ def plane(x0, y0, x1, y1, z=0., slope=0., downward=False):
 
 
 def combine(*meshes):
+    """拼接多个测试网格并相应平移三角面索引。"""
     vertices, triangles, offset = [], [], 0
     for vertices_i, triangles_i in meshes:
         vertices.append(vertices_i)
@@ -27,7 +31,10 @@ def combine(*meshes):
 
 
 def rows_python(vertices, triangles, config):
-    """Frozen pre-optimization merger, independent of the production caller."""
+    """用 Python 路径得到可与原生记录逐项比较的地面结果。
+
+    Frozen pre-optimization merger, independent of the production caller.
+    """
     vertices = np.ascontiguousarray(vertices, dtype=np.float64).reshape(-1, 3)
     triangles = np.ascontiguousarray(triangles, dtype=np.int64).reshape(-1, 3)
     pointer, count = ctypes.c_void_p(), ctypes.c_size_t()
@@ -70,6 +77,7 @@ def rows_python(vertices, triangles, config):
 
 class NativeSpanTests(unittest.TestCase):
     def compare(self, vertices, triangles, config):
+        """对同一网格和配置比较原生与参考输出。"""
         native = span_values(voxel_spans(vertices, triangles, config.resolution,
                                          config.vertical_resolution,
                                          math.cos(math.radians(config.max_slope_deg)),
@@ -77,21 +85,25 @@ class NativeSpanTests(unittest.TestCase):
         self.assertEqual(sorted(native), rows_python(vertices, triangles, config))
 
     def test_flat_and_multilevel(self):
+        """验证平地、多个高度和对应顶棚的分类。"""
         config = Config()
         self.compare(*combine(plane(0, 0, 1, 1), plane(0, 0, 1, 1, 1.2)), config)
 
     def test_slope_and_downward_roof(self):
+        """验证坡度和朝下顶面的处理。"""
         config = Config()
         self.compare(*plane(0, 0, 1, 1, slope=math.tan(math.radians(10))), config)
         self.compare(*combine(plane(0, 0, 1, 1),
                               plane(0, 0, 1, 1, .99, downward=True)), config)
 
     def test_tiny_and_touching_intervals(self):
+        """验证细小以及相接的占用区间合并。"""
         config = Config()
         self.compare(*plane(.021, .021, .025, .025), config)
         self.compare(*combine(plane(0, 0, 1, 1), plane(0, 0, 1, 1, .01)), config)
 
     def test_empty(self):
+        """验证空输入产生合法的空结果。"""
         config = Config()
         records = voxel_spans(np.empty((0, 3)), np.empty((0, 3), dtype=np.int64),
                               config.resolution, config.vertical_resolution,
@@ -100,6 +112,7 @@ class NativeSpanTests(unittest.TestCase):
         self.assertEqual(len(records), 0)
 
     def test_equal_top_support_or_and_higher_top_replacement(self):
+        """验证同高顶部合并支撑证据，而更高顶部接管其属性。"""
         config = Config()
         mixed = combine(plane(-.5, -.5, .5, .5, .006, downward=True),
                         plane(-.5, -.5, .5, .5, .005))
@@ -114,12 +127,14 @@ class NativeSpanTests(unittest.TestCase):
         self.assertFalse(center[0]['slope_ok'])
 
     def test_negative_coordinates_and_quantization_boundaries(self):
+        """验证负坐标及位于量化边界附近的高度记录。"""
         config = Config()
         for z in (-.200000011, -.200000001, -.2, -.199999999, .009999999, .01, .010000011):
             self.compare(*combine(plane(-.35, -.24, .65, .77, z),
                                   plane(-.35, -.24, .65, .77, z + 1.01, downward=True)), config)
 
     def test_random_triangle_intervals_match_reference(self):
+        """用随机三角面比较区间生成与参考实现。"""
         rng = np.random.default_rng(7749)
         for _ in range(5):
             starts = rng.uniform([-1., -1., -.3], [1., 1., 1.5], (80, 3))
@@ -128,6 +143,7 @@ class NativeSpanTests(unittest.TestCase):
             self.compare(vertices, triangles, Config())
 
     def test_invalid_arguments_fail_without_native_crash(self):
+        """验证异常参数被显式拒绝而不导致原生库崩溃。"""
         mesh = plane(0, 0, 1, 1)
         with self.assertRaises(ValueError):
             voxel_spans(*mesh, 0., .01, 1., 1.)
@@ -139,6 +155,7 @@ class NativeSpanTests(unittest.TestCase):
             voxel_spans([[0, 0, math.inf]], [], .1, .01, 1., 1.)
 
     def test_returned_array_owns_its_data(self):
+        """验证返回的 NumPy 记录拥有自己的数据而非悬挂指针。"""
         mesh = plane(0, 0, 1, 1)
         original = voxel_spans(*mesh, .1, .01, 1., 1.)
         expected = original.copy()

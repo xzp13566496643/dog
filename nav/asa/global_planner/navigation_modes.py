@@ -1,4 +1,6 @@
-"""ASA terrain annotations and atomic route envelope (project integration).
+"""从静态网格和全局路径识别平地、上楼或下楼段，并封装带地形标签的路线消息。
+
+ASA terrain annotations and atomic route envelope (project integration).
 
 This is not an AOS terrain classifier. It reads tread geometry from the same
 immutable mesh as ASA; it does not add body/footprint acceptance checks.
@@ -9,21 +11,25 @@ import numpy as np
 
 
 def arc_lengths(poses):
+    """返回从路径起点到每个路径点的累计三维弧长。"""
     p = np.asarray(poses, dtype=float)
     return np.r_[0., np.cumsum(np.linalg.norm(np.diff(p[:, :2], axis=0), axis=1))]
 
 
 def mode(start, end, terrain='flat'):
+    """按路程区间和地形类型生成一段步态及导航属性。"""
     return dict(start_m=float(start), end_m=float(end), terrain=terrain,
                 Gait=0x3002 if terrain == 'flat' else 0x3003,
                 NavMode=1, ObsMode=0, Speed=0, Manner=0)
 
 
 def envelope(poses, modes, stamp, frame):
+    """将位姿、分段、时间戳和坐标系打包成版本化路线字典。"""
     return dict(schema=1, frame_id=frame, stamp=list(stamp), poses=poses, modes=modes)
 
 
 def validate_route(doc):
+    """校验上游约定坐标系中的路线格式、分段覆盖和步态字段。"""
     if doc.get('schema') != 1 or doc.get('frame_id') != 'se2_scan_map':
         raise ValueError('unsupported navigation route schema/frame')
     stamp = doc.get('stamp')
@@ -72,6 +78,7 @@ class TerrainAnnotations:
     remain flat. No runtime body/footprint checks are added.
     """
     def __init__(self, blocks, max_step=.2):
+        """从网格整理可用的踏面几何，供路线沿程识别地形。"""
         from shapely.geometry import Polygon
         from shapely.strtree import STRtree
         triangles = np.concatenate([np.asarray(v)[np.asarray(t, dtype=int).reshape(-1, 3)]
@@ -88,7 +95,10 @@ class TerrainAnnotations:
         self.max_step = max_step
 
     def profile_flights(self, s, heights):
-        """Detect sustained supported slopes without bridging holes or floors."""
+        """沿路径的高度序列寻找有连续台阶证据的上楼或下楼段。
+
+        Detect sustained supported slopes without bridging holes or floors.
+        """
         flights = []
         ds = s[1]-s[0]
         # Fill at most 12 cm of missing mesh, never route elevations. Larger
@@ -126,6 +136,7 @@ class TerrainAnnotations:
         return flights
 
     def annotate(self, poses):
+        """结合路径和附近踏面标注地形区间，不修改路径本身。"""
         from shapely.geometry import Point
         poses = np.asarray(poses, dtype=float)
         arc = arc_lengths(poses);length = float(arc[-1])

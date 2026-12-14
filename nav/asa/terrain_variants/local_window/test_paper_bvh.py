@@ -1,3 +1,5 @@
+"""测试两层 Mesh BVH 的查询、修改、缓存与错误处理。"""
+
 import unittest
 
 import numpy as np
@@ -7,6 +9,7 @@ from paper_bvh import MeshIndex
 
 class MeshIndexTests(unittest.TestCase):
     def test_native_cached_spans_match_uncached_query_after_edits(self):
+        """对比网格编辑后有缓存和无缓存的候选地面记录。"""
         from paper_native import voxel_spans
         rng=np.random.default_rng(411)
         index=MeshIndex()
@@ -29,6 +32,7 @@ class MeshIndexTests(unittest.TestCase):
             voxel_spans(*index.query(low,high),.1,.01,.96,1.))
 
     def test_queries_match_brute_force_and_are_deterministic(self):
+        """验证 BVH 查询与穷举一致并保持确定顺序。"""
         rng = np.random.default_rng(732)
         index = MeshIndex()
         all_points = []
@@ -53,6 +57,7 @@ class MeshIndexTests(unittest.TestCase):
         self.assertEqual(index.stats["top_level_rebuilds"], 1)
 
     def test_delete_replace_clear_and_lazy_rebuild(self):
+        """验证插入、替换、删除、清空与延迟重建。"""
         index = MeshIndex()
         vertices = np.array([[0., 0, 0], [1, 0, 0], [0, 1, 0]])
         triangles = [[0, 1, 2]]
@@ -83,6 +88,7 @@ class MeshIndexTests(unittest.TestCase):
         self.assertEqual(index.query([-1] * 3, [10] * 3)[0].shape, (0, 3))
 
     def test_both_bvh_levels_prune_and_distinguish_height(self):
+        """验证块级和三角面级索引都能裁剪离查询区域较远的候选并区分高度。"""
         index = MeshIndex(triangle_leaf_size=2, block_leaf_size=2)
         points = np.array([[[x, 0., 0.], [x + .2, 0., 0.], [x, .2, 0.]]
                            for x in range(128)])
@@ -100,6 +106,7 @@ class MeshIndexTests(unittest.TestCase):
         self.assertEqual(index.stats["visited_nodes"], 1)
 
     def test_invalid_input_does_not_replace_existing_block(self):
+        """验证错误网格不会替换已经有效的块。"""
         index = MeshIndex()
         vertices = [[0, 0, 0], [1, 0, 0], [0, 1, 0]]
         index.replace((1,), vertices, [[0, 1, 2]])
@@ -118,6 +125,7 @@ class MeshIndexTests(unittest.TestCase):
         self.assertEqual(len(index.query([-1] * 3, [2] * 3)[1]), 1)
 
     def test_degenerate_boundary_and_orphan_vertices(self):
+        """验证退化三角面、边界交点和未被引用的顶点处理。"""
         index = MeshIndex()
         _, bounds = index.replace((0,), [[1, 2, 3], [999, 999, 999]], [[0, 0, 0]])
         np.testing.assert_equal(bounds, ([1, 2, 3], [1, 2, 3]))
@@ -125,6 +133,7 @@ class MeshIndexTests(unittest.TestCase):
         self.assertEqual(len(index.query([2, 2, 3], [2, 2, 3])[1]), 0)
 
     def test_has_mesh_matches_candidates_without_materializing_geometry(self):
+        """验证仅查存在性的结果与提取候选几何一致。"""
         rng = np.random.default_rng(945)
         index = MeshIndex(triangle_leaf_size=2, block_leaf_size=2)
         for i in range(24):

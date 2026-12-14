@@ -14,6 +14,9 @@
 #include <sensor_msgs/msg/point_cloud2.hpp>
 
 #include "livox_ros_driver2/msg/custom_msg.hpp"
+#include "lightning/srv/get_localization_status.hpp"
+#include "lightning/srv/get_pose.hpp"
+#include "lightning/srv/relocalize.hpp"
 
 #include "common/eigen_types.h"
 #include "common/imu.h"
@@ -41,9 +44,6 @@ class LocSystem {
 
     /// 初始化，地图路径在yaml里配置
     bool Init(const std::string& yaml_path, const std::string& map_path = "");
-
-    /// 设置初始化位姿
-    void SetInitPose(const SE3& pose);
 
     /// 处理IMU
     void ProcessIMU(const lightning::IMUPtr& imu);
@@ -74,6 +74,9 @@ class LocSystem {
     std::string livox_topic_;
 
     rclcpp::Subscription<geometry_msgs::msg::PoseWithCovarianceStamped>::SharedPtr initial_pose_sub_;
+    rclcpp::Service<lightning::srv::Relocalize>::SharedPtr relocalize_service_;
+    rclcpp::Service<lightning::srv::GetLocalizationStatus>::SharedPtr localization_status_service_;
+    rclcpp::Service<lightning::srv::GetPose>::SharedPtr pose_service_;
     rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr pose_pub_;
     rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr imu_sub_ = nullptr;
     rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr cloud_sub_ = nullptr;

@@ -1,3 +1,5 @@
+// ASA 的原生搜索后端。读取 CSR 图，通过 C 接口计算目标距离和 A* 路径。
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -17,7 +19,7 @@ struct Graph {
 // are >= that distance, so capping them there remains an admissible, consistent
 // heuristic even when subsequent lazy collision checks remove edges. This
 // avoids expanding remote rooms/floors unrelated to this query.
-extern "C" int se2_goal_distances_graphs(int64_t n,const Graph* graphs,int64_t count,
+extern "C" /* 在多个 CSR 图上从目标反向传播，计算有效节点到目标的最短距离。 */ int se2_goal_distances_graphs(int64_t n,const Graph* graphs,int64_t count,
     const uint8_t* goals,int64_t start,double* distance,int64_t* expanded) {
   if(n<=0 || start<0 || start>=n)return 1;
   using Entry=std::pair<double,int64_t>;
@@ -45,7 +47,7 @@ extern "C" int se2_goal_distances_graphs(int64_t n,const Graph* graphs,int64_t c
 }
 
 // CSR A*, with lazy geometric edge/node invalidation supplied by the caller.
-extern "C" int se2_astar_graphs(int64_t n,const Graph* graphs,int64_t count,const uint8_t* blocked_nodes,
+extern "C" /* 在基础图和查询叠加图上执行 A*，支持屏蔽不合法节点或边并返回路径。 */ int se2_astar_graphs(int64_t n,const Graph* graphs,int64_t count,const uint8_t* blocked_nodes,
     const double* heuristic,int64_t start,const uint8_t* goals,int64_t* path,
     int64_t* length,double* total,int64_t* expanded) {
   if(n<=0 || start<0 || start>=n || blocked_nodes[start])return 1;
@@ -82,7 +84,7 @@ extern "C" int se2_astar_graphs(int64_t n,const Graph* graphs,int64_t count,cons
 }
 
 // Keep the single-CSR ABI for existing offline tools.
-extern "C" int se2_astar(int64_t n,const int64_t* offsets,const int64_t* target,
+extern "C" /* 为只提供单张 CSR 图的调用者复用同一 A* 实现。 */ int se2_astar(int64_t n,const int64_t* offsets,const int64_t* target,
     const double* costs,const uint8_t* blocked_edges,const uint8_t* blocked_nodes,
     const double* heuristic,int64_t start,const uint8_t* goals,int64_t* path,
     int64_t* length,double* total,int64_t* expanded) {

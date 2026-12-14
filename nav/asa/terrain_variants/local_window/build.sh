@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 手动构建地形处理用的 raster.so，供 Python 原生绑定加载。
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
 # Match the reference arithmetic on ARM as well as x86; no fused boundary
